@@ -196,19 +196,17 @@ AFRAME.registerComponent('steel-fists',{
           segmentDistanceSq(hand.position,arm.oldElbow,arm.previous)<.16**2;
       }
       const nearGuard=hand.position.distanceToSquared(head)<(this.input.xr ? .57 : .51)**2;
-      const desktopCatch=!this.input.xr && hand.grip && threat;
       const desktopGuard=!this.input.xr && this.input.keys.has('Space') && threat;
-      const catchArm=hand.grip && (gloveContact || armContact || desktopCatch);
       const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>(this.input.xr ? .40**2 : 3.1) &&
         hand.velocity.dot(arm.aim.subVectors(arm.hand,arm.previous))<0;
       const block=desktopGuard || ((gloveContact || armContact) && (nearGuard || parry));
-      if (catchArm || block) {
+      if (block) {
         robot.spent=true;
-        if (catchArm || parry) robot.recoil(catchArm?'caught':'hit');
+        if (parry) robot.recoil('hit');
         this.feedback.burst(hand.position,0x69ffe7,7);
-        this.feedback.play(catchArm?'catch':'block');
-        this.input.buzz(hand,catchArm?.75:.4);
-        this.title(catchArm?'CAUGHT':parry?'PARRIED':'BLOCKED',.80);
+        this.feedback.play('block');
+        this.input.buzz(hand,.4);
+        this.title(parry?'PARRIED':'BLOCKED',.80);
         return;
       }
     }
@@ -227,7 +225,7 @@ AFRAME.registerComponent('steel-fists',{
     const robot=this.robot;
     const {xr}=this.input;
     for (const hand of this.input.hands) {
-      if (!hand.active || hand.grip || hand.spent) continue;
+      if (!hand.active || hand.spent) continue;
       const speed=hand.velocity.length();
       const punching=xr ? speed>.30 : hand.age<=.17;
       if (!punching) continue;

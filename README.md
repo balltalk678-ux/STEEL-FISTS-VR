@@ -6,7 +6,7 @@ Steel Fists VR is an original one-on-one robot boxing game. It uses A-Frame, Web
 
 Run `powershell -ExecutionPolicy Bypass -File .\tools\serve.ps1` from the project directory, then visit **http://127.0.0.1:8080** in a WebGL-capable browser. The launcher uses Blender's bundled Python or an existing Python installation. Keep the PowerShell window open while playing.
 
-Click **Start fight** or press **Enter**. Press **J** for a head punch or **K** for a body punch. Hold **Space** to guard or **G** to catch a punch. Use **A/D** to slip sideways and **S** to duck. Throw during the openings between FLUX-09's punches, or counter after blocking. You can win by taking two rounds. Rounds end after 45 seconds or when either boxer reaches zero health. The boxer with more health wins a timed round. Total remaining health across rounds breaks tied round scores.
+Click **Start fight** or press **Enter**. Press **J** for a head punch or **K** for a body punch. Hold **Space** to guard. Use **A/D** to slip sideways and **S** to duck. Throw during the openings between FLUX-09's punches, or counter after blocking. You can win by taking two rounds. Rounds end after 45 seconds or when either boxer reaches zero health. The boxer with more health wins a timed round. Total remaining health across rounds breaks tied round scores.
 
 ## Play on Meta Quest 3S
 
@@ -14,7 +14,7 @@ Serve this entire folder from an HTTPS static host and open the page in Meta Que
 
 Press a controller trigger to start or rematch. Move with the **left thumbstick** relative to where you look. Flick the **right thumbstick** left or right for a 30-degree turn, then let it return to center before turning again. The ropes stop virtual movement.
 
-Each glove follows the corresponding controller's grip pose. Use short, controlled punches, raise your gloves to block, or hold a controller's side grip button and meet the incoming glove or forearm for a catch. Move your head to slip or duck.
+Each glove follows the corresponding controller's grip pose. Use short, controlled punches and raise your gloves to block. Move your head to slip or duck.
 
 To inspect alignment, check **Show glove collisions** before entering VR. Green marks the left glove and pink marks the right. The transparent shapes cover each glove and its knuckle pad. Rotate your wrists, move with the thumbstick, and snap-turn to check their placement. The cuffs are cosmetic. Clear the checkbox to hide the overlays.
 

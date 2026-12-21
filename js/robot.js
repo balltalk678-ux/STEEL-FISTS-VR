@@ -87,7 +87,7 @@ export class Robot {
 
   recoil(kind) {
     this.combo=[];
-    this.transition(kind,kind==='caught' ? .57 : kind==='stagger' ? .76 : .24);
+    this.transition(kind,kind==='stagger' ? .76 : .24);
   }
 
   get striking() {
@@ -107,7 +107,7 @@ export class Robot {
     let forward=0, lateral=0;
     if (active) {
       this.age+=dt;
-      if (range<PERSONAL_SPACE && !['retreat','caught','stagger'].includes(this.state)) {
+      if (range<PERSONAL_SPACE && !['retreat','stagger'].includes(this.state)) {
         this.combo=[];
         this.transition('retreat',.52);
       }
@@ -143,7 +143,7 @@ export class Robot {
           forward=clamp((range-GUARD_DISTANCE)*2,-.4,.65);
           lateral=this.direction*.86;
         }
-        if (['caught','stagger','hit'].includes(this.state)) {
+        if (['stagger','hit'].includes(this.state)) {
           forward=-clamp((RESET_DISTANCE-range)*3.8,0,.78);
         }
         if (this.age>=this.duration) {
@@ -171,7 +171,7 @@ export class Robot {
     const pulse=Math.sin(this.clock*5.1), phase=this.walk;
     const bounce=pulse*.022-Math.abs(Math.sin(phase))*.022*Math.min(1,speed);
     const lean=state==='slip' ? this.direction*.30 : 0;
-    const recoil=['hit','stagger','caught'].includes(state) ?
+    const recoil=['hit','stagger'].includes(state) ?
       Math.sin(Math.PI*clamp(this.age/this.duration,0,1)) : 0;
     const dip=state==='slip' ? .12 : 0;
     let torque=0, extension=0;

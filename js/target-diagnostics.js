@@ -45,10 +45,9 @@ function makeReading() {
 
 // An isolated test of the current VR punch gates in game.js, in their
 // evaluation order. No robot, scoring, hand.spent or fight timers are used.
-function punchDecision(reading,hand,cooldown) {
+function punchDecision(reading,cooldown) {
   if (!reading.tracked) return reading.reason;
   if (cooldown>0) return 'Cooldown · '+Math.ceil(cooldown*1000)+' ms left';
-  if (hand.grip) return 'Grip held · punch disabled';
   if (reading.spent) return 'Already hit · reset below 0.15 m/s';
   if (reading.speed<=.30) return 'Speed must exceed 0.30 m/s';
   if (!reading.swept) return 'Sweep missed target';
@@ -154,7 +153,7 @@ export class TargetDiagnostics {
       const hand=this.input.hands[index];
       const wasTouching=reading.swept || reading.meshOverlap;
       this.measure(hand,reading,frame,space);
-      reading.reason=punchDecision(reading,hand,this.cooldown);
+      reading.reason=punchDecision(reading,this.cooldown);
       const accepted=reading.reason==='Punch accepted';
       if (accepted) {
         reading.spent=true;
@@ -193,7 +192,7 @@ export class TargetDiagnostics {
     c.textAlign='left';
     for (const [index,r] of this.readings.entries()) {
       const x=22+600*index;
-      const {collider,grip}=this.input.hands[index];
+      const {collider}=this.input.hands[index];
       c.fillStyle=HAND_COLOURS[index];
       c.font='bold 26px sans-serif';
       c.fillText(index ? 'RIGHT' : 'LEFT',x,115);
@@ -205,7 +204,7 @@ export class TargetDiagnostics {
           'Rotation XYZ '+angleText(r.rotation),
           'Glove XYZ    '+vectorText(r.glove),
           'Collider XYZ '+vectorText(collider.center),
-          'Gap '+Math.round(1000*r.gap)+' mm   Grip button '+(grip?'down':'up'),
+          'Gap '+Math.round(1000*r.gap)+' mm',
           'Mesh '+yesNo(r.meshOverlap)+'   Overlap '+yesNo(r.overlap)+'   Sweep '+yesNo(r.swept),
           'Speed '+r.speed.toFixed(3)+' m/s   Dot '+r.dot.toFixed(4)
         ];

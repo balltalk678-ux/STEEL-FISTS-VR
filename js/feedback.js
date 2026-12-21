@@ -60,7 +60,7 @@ export class Feedback {
     const now=ctx.currentTime;
     const settings={
       hit:[138,48,.18,.33], hurt:[90,36,.18,.30], block:[277,122,.12,.16],
-      catch:[520,171,.24,.19], bell:[660,655,.65,.12], win:[530,880,.70,.15],
+      bell:[660,655,.65,.12], win:[530,880,.70,.15],
       miss:[219,91,.09,.07]
     };
     const [start,end,duration,volume]=settings[kind];
@@ -85,7 +85,7 @@ export class Feedback {
       brush.start(now,Math.random());
       brush.stop(now+duration);
     }
-    if (['hit','catch','win','bell'].includes(kind)) {
+    if (['hit','win','bell'].includes(kind)) {
       const crowd=this.crowdGain.gain;
       crowd.cancelScheduledValues(now);
       crowd.setTargetAtTime(kind==='win'?.34:.22,now,.12);
@@ -167,7 +167,7 @@ export class Feedback {
     c.fillStyle='#deedff';
     if (mode==='ready') {
       c.fillText('Press trigger to start',384,181);
-      c.fillText('Raise gloves to block · Grip to catch',384,209);
+      c.fillText('Raise gloves to block',384,209);
     }
     if (mode==='done') c.fillText('Press trigger for a rematch',384,192);
     this.texture.needsUpdate=true;

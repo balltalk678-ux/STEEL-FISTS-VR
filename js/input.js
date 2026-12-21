@@ -48,12 +48,12 @@ export class Input {
       rig.add(root);
       const collider=new GloveCollider(glove,CONTACT_RADIUS,side<0 ? 0x38ff97 : 0xff50cd);
       return {side,root,glove,knuckles,collider,position:collider.center,previous:collider.previous,
-        velocity:V(),origin:V(),target:V(),active:false,grip:false,age:1,spent:false,pending:false,source:null};
+        velocity:V(),origin:V(),target:V(),active:false,age:1,spent:false,pending:false,source:null};
     });
     window.addEventListener('keydown',event=>{
       if (event.altKey || event.ctrlKey || event.metaKey || this.xr) return;
       const code=event.code;
-      if (!['KeyJ','KeyK','KeyA','KeyD','KeyS','KeyG','Space','Enter'].includes(code)) return;
+      if (!['KeyJ','KeyK','KeyA','KeyD','KeyS','Space','Enter'].includes(code)) return;
       if (event.target instanceof HTMLButtonElement && ['Space','Enter'].includes(code)) return;
       event.preventDefault();
       this.keys.add(code);
@@ -135,7 +135,6 @@ export class Input {
         const pose=this.roomReady && source && frame.getPose(source.gripSpace,space);
         hand.active=Boolean(pose);
         hand.source=source;
-        hand.grip=Boolean(source?.gamepad?.buttons?.[1]?.pressed);
         if (pose) {
           // Offset in rig space. Only the artwork turns around the grip anchor.
           root.position.copy(pose.transform.position).add(GLOVE_OFFSET);
@@ -143,8 +142,7 @@ export class Input {
         }
       } else {
         hand.active=true;
-        hand.grip=this.keys.has('KeyG');
-        const guard=this.keys.has('Space') || hand.grip;
+        const guard=this.keys.has('Space');
         hand.origin.set(this.head.x+side*(guard?.20:.26),this.head.y-(guard?.16:.35),guard?-.31:-.35);
         if (hand.pending && hand.age>.32 && live && !guard) {
           hand.age=0;
