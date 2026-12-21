@@ -18,6 +18,17 @@ Each glove follows the corresponding controller's grip pose. Use short, controll
 
 To inspect alignment, check **Show glove collisions** before entering VR. Green marks the left glove and pink marks the right. The transparent shapes cover each glove and its knuckle pad. Rotate your wrists, move with the thumbstick, and snap-turn to check their placement. The cuffs are cosmetic. Clear the checkbox to hide the overlays.
 
+### Temporary VR diagnostics
+
+From the start or rematch screen, check **VR diagnostics · stationary target** and select **Enter VR**. A test sphere appears in front of you at chest height. The robot and round timer are inactive. Exit VR to end the test and clear the option.
+
+Move one glove gently into the sphere, then withdraw it and repeat at a different wrist angle. Rest the hand between attempts. Even a slow touch shows geometric contact. The separate punch check mirrors the game's VR punch conditions against a stationary head-sized sphere.
+
+- **Grip XYZ** and **Rotation XYZ** show the controller grip pose in world metres and degrees. The coloured axes mark the grip origin. **Glove XYZ** and **Collider XYZ** report the visible shell and collision sphere centres independently.
+- **Mesh** tests the visible glove and knuckle triangles against the target. **Overlap** checks the collision sphere now. **Sweep** also checks the path from the previous frame. A negative **Gap** means the collision spheres overlap.
+- **Punch check** reports the first failed condition or acceptance. A negative **Dot** means movement away from the target. The test has its own cooldown and one-hit-per-swing state.
+- **Last contact** keeps the first contact reading after withdrawal, or the accepted reading if the same touch later qualifies. Compare the reason, speed, wrist angles and three overlap readings across attempts.
+
 The bundled Windows server is for desktop play over localhost. The Quest needs to reach an HTTPS URL from its own browser. [WebXR reference spaces](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API/Geometry)
 
 ## Blender source

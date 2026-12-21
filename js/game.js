@@ -3,6 +3,7 @@ import {Robot} from './robot.js';
 import {Input} from './input.js';
 import {Feedback} from './feedback.js';
 import {DEFAULT_SPEED,MAX_SPEED} from './locomotion.js';
+import {TargetDiagnostics} from './target-diagnostics.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -40,6 +41,7 @@ AFRAME.registerComponent('steel-fists',{
     this.robot=new Robot($('robot'),buildArena(scene.object3D));
     this.feedback=new Feedback(scene.object3D);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
+    const diagnosticOption=$('target-diagnostics');
     const debug=$('glove-debug');
     const updateDebug=()=>{
       for (const hand of this.input.hands) hand.collider.showDebug(debug.checked,scene.object3D);
@@ -94,9 +96,18 @@ AFRAME.registerComponent('steel-fists',{
       const session=scene.renderer.xr.getSession();
       if (!session) return;
       this.input.setXR(session);
+      if (diagnosticOption.checked && ['ready','done'].includes(this.mode)) {
+        this.diagnostics=new TargetDiagnostics(scene.object3D,this.input,this.robot);
+      }
       this.syncMenu();
     });
     scene.addEventListener('exit-vr',()=>{
+      if (this.diagnostics) {
+        this.diagnostics.dispose();
+        this.diagnostics=null;
+        diagnosticOption.checked=false;
+        updateDebug();
+      }
       this.input.setXR(null);
       this.syncMenu();
     });
@@ -109,10 +120,11 @@ AFRAME.registerComponent('steel-fists',{
 
   syncMenu() {
     $('menu').hidden=this.input.xr || !['ready','done'].includes(this.mode);
+    $('diagnostic-option').hidden=$('menu').hidden;
   },
 
   start() {
-    if (!this.robot.ready || !['ready','done'].includes(this.mode)) return;
+    if (this.diagnostics || !this.robot.ready || !['ready','done'].includes(this.mode)) return;
     this.feedback.unlock();
     this.round=1;
     this.wins=[0,0];
@@ -254,6 +266,10 @@ AFRAME.registerComponent('steel-fists',{
   tick(time,delta) {
     if (!this.robot.ready || !this.el.renderer || delta<=0) return;
     const dt=Math.min(delta/1000,.065);
+    if (this.diagnostics) {
+      this.diagnostics.update(dt,this.el.renderer.xr);
+      return;
+    }
     const {input,robot}=this;
     input.update(dt,this.el.renderer.xr,robot,this.mode==='fight');
     if (!input.xr || input.roomReady) {
