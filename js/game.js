@@ -1,0 +1,243 @@
+import {buildArena} from './arena.js';
+import {Robot} from './robot.js';
+import {Input} from './input.js';
+import {Feedback} from './feedback.js';
+
+const T=AFRAME.THREE;
+const $=id=>document.getElementById(id);
+const ROUND_TIME=45;
+const zero=new T.Vector3(), segment=new T.Vector3(), offset=new T.Vector3(), start=new T.Vector3(), end=new T.Vector3();
+function segmentDistanceSq(point,a,b) {
+  segment.subVectors(b,a);
+  const length=segment.lengthSq();
+  offset.subVectors(point,a);
+  const along=length ? T.MathUtils.clamp(offset.dot(segment)/length,0,1) : 0;
+  return offset.addScaledVector(segment,-along).lengthSq();
+}
+
+AFRAME.registerComponent('steel-fists',{
+  init() {
+    const scene=this.el;
+    this.mode='ready';
+    this.round=1;
+    this.time=ROUND_TIME;
+    this.health=[100,100];
+    this.wins=[0,0];
+    this.message='';
+    this.notice=0;
+    this.robot=new Robot($('robot'),buildArena(scene.object3D));
+    this.feedback=new Feedback(scene.object3D);
+    this.input=new Input(scene.object3D,$('view').object3D,()=>this.start());
+    const load=event=>{
+      try {
+        this.robot.load(event.detail.model);
+        $('start').disabled=false;
+        $('start').textContent='Start fight';
+        $('enter-vr').disabled=false;
+      } catch (error) {
+        this.loadError(error.message);
+      }
+    };
+    $('robot').addEventListener('model-loaded',load);
+    $('robot').addEventListener('model-error',()=>this.loadError('The FLUX-09 model could not load. Serve the project over HTTP or HTTPS.'));
+    $('start').addEventListener('click',()=>this.start());
+    $('enter-vr').addEventListener('click',async()=>{
+      this.feedback.unlock();
+      try {
+        if (!navigator.xr || !await navigator.xr.isSessionSupported('immersive-vr')) {
+          $('vr-message').textContent='Immersive VR needs a compatible headset browser and an HTTPS page.';
+          if (this.mode==='fight') this.title('VR needs a headset and HTTPS',2.5);
+          return;
+        }
+        await scene.enterVR();
+      } catch (error) {
+        $('vr-message').textContent='Could not enter VR. '+error.message;
+        if (this.mode==='fight') this.title('Could not enter VR',2.5);
+      }
+    });
+    scene.addEventListener('enter-vr',()=>{
+      const session=scene.renderer.xr.getSession();
+      if (!session) return;
+      this.input.setXR(session);
+      this.syncMenu();
+    });
+    scene.addEventListener('exit-vr',()=>{
+      this.input.setXR(null);
+      this.syncMenu();
+    });
+  },
+
+  loadError(message) {
+    $('description').textContent=message;
+    $('start').textContent='Arena unavailable';
+  },
+
+  syncMenu() {
+    $('menu').hidden=this.input.xr || !['ready','done'].includes(this.mode);
+  },
+
+  start() {
+    if (!this.robot.ready || !['ready','done'].includes(this.mode)) return;
+    this.feedback.unlock();
+    this.round=1;
+    this.wins=[0,0];
+    this.totals=[0,0];
+    this.beginRound();
+  },
+
+  beginRound() {
+    this.health=[100,100];
+    this.time=ROUND_TIME;
+    this.robot.reset(this.round);
+    this.robotGrace=0;
+    this.playerGrace=0;
+    this.chain=0;
+    this.mode='intro';
+    this.breakTime=2.4;
+    this.title('ROUND '+this.round,3);
+    this.syncMenu();
+  },
+
+  title(message, seconds=1) {
+    this.message=message;
+    this.notice=seconds;
+  },
+
+  endRound() {
+    const [player,robot]=this.health;
+    this.totals[0]+=player;
+    this.totals[1]+=robot;
+    if (player!==robot) this.wins[Number(robot>player)]++;
+    this.feedback.play('bell');
+    if (this.round===3 || Math.max(...this.wins)===2) {
+      const result=this.wins[0]-this.wins[1] || this.totals[0]-this.totals[1];
+      const title=result>0?'VICTORY':result<0?'DEFEAT':'DRAW';
+      this.mode='done';
+      this.title(title,Infinity);
+      $('title').textContent=title;
+      $('description').textContent='Rounds won   '+this.wins[0]+' – '+this.wins[1];
+      $('start').textContent='Rematch';
+      $('vr-message').textContent='';
+      this.syncMenu();
+      if (result>0) this.feedback.play('win');
+    } else {
+      this.mode='break';
+      this.breakTime=3.1;
+      this.title(player>robot?'ROUND WON':robot>player?'ROUND LOST':'ROUND DRAWN',3.3);
+    }
+  },
+
+  incoming() {
+    const robot=this.robot;
+    if (!robot.striking) return;
+    const arm=robot.arms[robot.arm];
+    const head=this.input.head;
+    const threat=segmentDistanceSq(head,arm.previous,arm.hand)<.238**2;
+    for (const hand of this.input.hands) {
+      if (!hand.active) continue;
+      start.subVectors(arm.previous,hand.previous);
+      end.subVectors(arm.hand,hand.position);
+      const gloveContact=segmentDistanceSq(zero,start,end)<.22**2;
+      const armContact=segmentDistanceSq(hand.position,arm.elbow,arm.hand)<.18**2 ||
+        segmentDistanceSq(hand.position,arm.oldElbow,arm.previous)<.16**2;
+      const nearGuard=hand.position.distanceToSquared(head)<.51**2;
+      const desktopCatch=!this.input.xr && hand.grip && threat;
+      const desktopGuard=!this.input.xr && this.input.keys.has('Space') && threat;
+      const catchArm=hand.grip && (gloveContact || armContact || desktopCatch);
+      const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>3.1 &&
+        hand.velocity.dot(arm.aim.subVectors(arm.hand,arm.previous))<0;
+      const block=desktopGuard || ((gloveContact || armContact) && (nearGuard || parry));
+      if (catchArm || block) {
+        robot.spent=true;
+        if (catchArm || parry) robot.recoil(catchArm?'caught':'hit');
+        this.feedback.burst(hand.position,0x69ffe7,7);
+        this.feedback.play(catchArm?'catch':'block');
+        this.input.buzz(hand,catchArm?.75:.4);
+        this.title(catchArm?'CAUGHT':parry?'PARRIED':'BLOCKED',.80);
+        return;
+      }
+    }
+    if (threat && this.playerGrace<=0) {
+      robot.spent=true;
+      this.playerGrace=.24;
+      this.health[0]=Math.max(0,this.health[0]-robot.attack.damage);
+      this.feedback.play('hurt');
+      for (const hand of this.input.hands) this.input.buzz(hand,.49);
+      this.title('HIT  −'+robot.attack.damage,.72);
+    }
+  },
+
+  outgoing() {
+    if (this.robotGrace>0) return;
+    const robot=this.robot;
+    for (const hand of this.input.hands) {
+      if (!hand.active || hand.grip || hand.spent) continue;
+      const speed=hand.velocity.length();
+      const punching=this.input.xr ? speed>1.48 : hand.age<=.17;
+      if (!punching) continue;
+      offset.subVectors(robot.center,hand.previous);
+      if (hand.velocity.dot(offset)<0) continue;
+      const headshot=segmentDistanceSq(robot.head,hand.previous,hand.position)<.222**2;
+      const bodyshot=segmentDistanceSq(robot.center,hand.previous,hand.position)<.322**2;
+      if (!headshot && !bodyshot) {
+        if (!this.input.xr && hand.age<.055) robot.threaten();
+        continue;
+      }
+      hand.spent=true;
+      this.robotGrace=.13;
+      if (robot.state==='block') {
+        this.feedback.play('block');
+        this.input.buzz(hand,.28);
+        this.feedback.burst(hand.position,0x72e7ff,5);
+        this.title('FLUX BLOCKED',.72);
+        return;
+      }
+      const damage=Math.round((headshot?14:11)+T.MathUtils.clamp(speed-2,0,5)*.8);
+      this.health[1]=Math.max(0,this.health[1]-damage);
+      this.chain++;
+      const stagger=this.chain%3===0;
+      robot.recoil(stagger?'stagger':'hit');
+      this.feedback.play('hit');
+      this.input.buzz(hand,stagger?.84:.57);
+      this.feedback.burst(hand.position,0xffb355,stagger?13:8);
+      this.title(stagger?'STAGGERED':headshot?'CLEAN HIT':'BODY SHOT',.84);
+      return;
+    }
+  },
+
+  tick(time,delta) {
+    if (!this.robot.ready || !this.el.renderer || delta<=0) return;
+    const dt=Math.min(delta/1000,.065);
+    const {input,robot}=this;
+    input.update(dt,this.el.renderer.xr,robot,this.mode==='fight');
+    if (!input.xr || input.roomReady) {
+      this.notice-=dt;
+      if (this.notice<=0) this.message='';
+      if (this.mode==='intro' || this.mode==='break') {
+        this.breakTime-=dt;
+        if (this.breakTime<=0) {
+          if (this.mode==='break') {
+            this.round++;
+            this.beginRound();
+          } else {
+            this.mode='fight';
+            this.title('FIGHT',.8);
+            this.feedback.play('bell');
+          }
+        }
+      }
+      const live=this.mode==='fight';
+      this.robotGrace-=dt;
+      this.playerGrace-=dt;
+      robot.update(dt,input.head,live);
+      if (live) {
+        this.time=Math.max(0,this.time-dt);
+        this.incoming();
+        if (this.health[0]>0) this.outgoing();
+        if (this.time===0 || this.health.some(value=>value===0)) this.endRound();
+      }
+    }
+    this.feedback.update(dt,this,input.xr);
+  }
+});
+
