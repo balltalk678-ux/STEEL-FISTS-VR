@@ -16,6 +16,8 @@ Press a controller trigger to start or rematch. Move with the **left thumbstick*
 
 Each glove follows the corresponding controller's grip pose. Use short, controlled punches, raise your gloves to block, or hold a controller's side grip button and meet the incoming glove or forearm for a catch. Move your head to slip or duck.
 
+To inspect alignment, check **Show glove collisions** before entering VR. Green marks the left glove and pink marks the right. The transparent shapes cover each glove and its knuckle pad. Rotate your wrists, move with the thumbstick, and snap-turn to check their placement. The cuffs are cosmetic. Clear the checkbox to hide the overlays.
+
 The bundled Windows server is for desktop play over localhost. The Quest needs to reach an HTTPS URL from its own browser. [WebXR reference spaces](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API/Geometry)
 
 ## Blender source

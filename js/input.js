@@ -1,4 +1,5 @@
 import {Locomotion} from './locomotion.js';
+import {GloveCollider} from './glove.js';
 
 const T=AFRAME.THREE;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -38,8 +39,9 @@ export class Input {
       stripe.position.z=.085;
       root.add(stripe);
       rig.add(root);
-      return {side,root,glove,position:V(),previous:V(),velocity:V(),origin:V(),target:V(),
-        tracked:V(),active:false,grip:false,age:1,spent:false,pending:false,source:null};
+      const collider=new GloveCollider(glove,knuckles,side<0 ? 0x38ff97 : 0xff50cd);
+      return {side,root,glove,collider,position:collider.center,previous:collider.previous,
+        velocity:V(),origin:V(),target:V(),active:false,grip:false,age:1,spent:false,pending:false,source:null};
     });
     window.addEventListener('keydown',event=>{
       if (event.altKey || event.ctrlKey || event.metaKey || this.xr) return;
@@ -108,22 +110,21 @@ export class Input {
     }
     for (let i=0;i<2;i++) {
       const hand=this.hands[i], {root,side}=hand;
-      const wasActive=hand.active;
-      hand.previous.copy(hand.position);
+      const wasActive=hand.active && (!this.xr || hand.source===this.sources[i]);
+      if (wasActive) hand.collider.samplePrevious();
       if (this.xr) {
         const source=this.sources[i];
         const pose=this.roomReady && source && frame.getPose(source.gripSpace,space);
         hand.active=Boolean(pose);
         hand.source=source;
-        hand.grip=Boolean(source?.gamepad?.buttons[1]?.pressed);
+        hand.grip=Boolean(source?.gamepad?.buttons?.[1]?.pressed);
         if (pose) {
+          // Use the physical grip, independent of the controller's pointing ray.
+          // Measuring translation here excludes wrist rotation and rig motion.
+          hand.velocity.subVectors(pose.transform.position,root.position).divideScalar(dt);
+          hand.velocity.applyQuaternion(this.rig.quaternion);
           root.position.copy(pose.transform.position);
           root.quaternion.copy(pose.transform.orientation);
-          // Put both samples in the current rig transform so stick movement
-          // and snap turns never count as a physical swing.
-          this.rig.localToWorld(hand.previous.copy(hand.tracked));
-          hand.tracked.copy(hand.glove.position).applyQuaternion(root.quaternion).add(root.position);
-          this.rig.localToWorld(hand.position.copy(hand.tracked));
         }
       } else {
         hand.active=true;
@@ -144,11 +145,11 @@ export class Input {
         root.rotation.set(-.18*(1-p),-side*.14,side*.11*(1-p),'YXZ');
       }
       root.visible=hand.active;
+      hand.collider.update(wasActive);
       if (!hand.active) continue;
-      if (!this.xr) root.localToWorld(hand.position.copy(hand.glove.position));
-      if (!wasActive) hand.previous.copy(hand.position);
-      hand.velocity.subVectors(hand.position,hand.previous).divideScalar(dt);
-      if (this.xr && hand.velocity.lengthSq()<.16) hand.spent=false;
+      if (!this.xr) hand.velocity.subVectors(hand.position,hand.previous).divideScalar(dt);
+      if (!wasActive) hand.velocity.set(0,0,0);
+      if (this.xr && hand.velocity.lengthSq()<.15**2) hand.spent=false;
     }
   }
 

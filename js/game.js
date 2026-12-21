@@ -8,6 +8,17 @@ const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
 const ROUND_TIME=45;
 const zero=new T.Vector3(), segment=new T.Vector3(), offset=new T.Vector3(), start=new T.Vector3(), end=new T.Vector3();
+const chestLeft=new T.Vector3(), chestRight=new T.Vector3();
+
+function touchesTorso(hand,robot) {
+  if (hand.collider.touches(robot.center,robot.center,.25,true)) return true;
+  // Include the wide chest plates when a punch lands off-centre.
+  const torso=robot.parts.Torso;
+  torso.localToWorld(chestLeft.set(-.185,.025,.055));
+  torso.localToWorld(chestRight.set(.185,.025,.055));
+  return hand.collider.touches(chestLeft,chestRight,.18);
+}
+
 function segmentDistanceSq(point,a,b) {
   segment.subVectors(b,a);
   const length=segment.lengthSq();
@@ -29,6 +40,12 @@ AFRAME.registerComponent('steel-fists',{
     this.robot=new Robot($('robot'),buildArena(scene.object3D));
     this.feedback=new Feedback(scene.object3D);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
+    const debug=$('glove-debug');
+    const updateDebug=()=>{
+      for (const hand of this.input.hands) hand.collider.showDebug(debug.checked,scene.object3D);
+    };
+    debug.addEventListener('change',updateDebug);
+    updateDebug();
     const speed=$('vr-speed');
     const setSpeed=value=>{
       const amount=T.MathUtils.clamp(value,0,MAX_SPEED);
@@ -154,16 +171,23 @@ AFRAME.registerComponent('steel-fists',{
     const threat=segmentDistanceSq(head,arm.previous,arm.hand)<.238**2;
     for (const hand of this.input.hands) {
       if (!hand.active) continue;
-      start.subVectors(arm.previous,hand.previous);
-      end.subVectors(arm.hand,hand.position);
-      const gloveContact=segmentDistanceSq(zero,start,end)<.22**2;
-      const armContact=segmentDistanceSq(hand.position,arm.elbow,arm.hand)<.18**2 ||
-        segmentDistanceSq(hand.position,arm.oldElbow,arm.previous)<.16**2;
+      let gloveContact,armContact;
+      if (this.input.xr) {
+        gloveContact=hand.collider.touches(arm.previous,arm.hand,.135,true);
+        armContact=hand.collider.touches(arm.elbow,arm.hand,.10) ||
+          hand.collider.touches(arm.oldElbow,arm.previous,.10);
+      } else {
+        start.subVectors(arm.previous,hand.previous);
+        end.subVectors(arm.hand,hand.position);
+        gloveContact=segmentDistanceSq(zero,start,end)<.22**2;
+        armContact=segmentDistanceSq(hand.position,arm.elbow,arm.hand)<.18**2 ||
+          segmentDistanceSq(hand.position,arm.oldElbow,arm.previous)<.16**2;
+      }
       const nearGuard=hand.position.distanceToSquared(head)<(this.input.xr ? .57 : .51)**2;
       const desktopCatch=!this.input.xr && hand.grip && threat;
       const desktopGuard=!this.input.xr && this.input.keys.has('Space') && threat;
       const catchArm=hand.grip && (gloveContact || armContact || desktopCatch);
-      const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>(this.input.xr ? .95**2 : 3.1) &&
+      const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>(this.input.xr ? .40**2 : 3.1) &&
         hand.velocity.dot(arm.aim.subVectors(arm.hand,arm.previous))<0;
       const block=desktopGuard || ((gloveContact || armContact) && (nearGuard || parry));
       if (catchArm || block) {
@@ -193,16 +217,18 @@ AFRAME.registerComponent('steel-fists',{
     for (const hand of this.input.hands) {
       if (!hand.active || hand.grip || hand.spent) continue;
       const speed=hand.velocity.length();
-      const punching=xr ? speed>.68 : hand.age<=.17;
+      const punching=xr ? speed>.30 : hand.age<=.17;
       if (!punching) continue;
-      const headshot=segmentDistanceSq(robot.head,hand.previous,hand.position)<(xr ? .282 : .222)**2;
-      const bodyshot=segmentDistanceSq(robot.center,hand.previous,hand.position)<(xr ? .382 : .322)**2;
+      const headshot=xr ? hand.collider.touches(robot.head,robot.head,.185,true) :
+        segmentDistanceSq(robot.head,hand.previous,hand.position)<.222**2;
+      const bodyshot=xr ? !headshot && touchesTorso(hand,robot) :
+        segmentDistanceSq(robot.center,hand.previous,hand.position)<.322**2;
       if (!headshot && !bodyshot) {
         if (!xr && hand.age<.055) robot.threaten();
         continue;
       }
       const aim=offset.subVectors(xr && headshot ? robot.head : robot.center,hand.previous);
-      if (hand.velocity.dot(aim)<(xr ? .20*speed*aim.length() : 0)) continue;
+      if (hand.velocity.dot(aim)<0) continue;
       hand.spent=true;
       this.robotGrace=.13;
       if (robot.state==='block') {
