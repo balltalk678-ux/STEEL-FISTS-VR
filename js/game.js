@@ -5,6 +5,7 @@ import {Feedback} from './feedback.js';
 import {DEFAULT_SPEED,MAX_SPEED} from './locomotion.js';
 import {TargetDiagnostics} from './target-diagnostics.js';
 import {installGloveArt} from './glove-art.js';
+import {DifficultyMenu} from './difficulty.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -43,6 +44,7 @@ AFRAME.registerComponent('steel-fists',{
     this.robot=new Robot($('robot'),this.arena.shadow);
     this.feedback=new Feedback(scene.object3D);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
+    this.difficulty=new DifficultyMenu($('levels'));
     $('equipment').addEventListener('model-loaded',event=>{
       installGloveArt(this.input.hands,event.detail.model);
     });
@@ -178,6 +180,7 @@ AFRAME.registerComponent('steel-fists',{
   start() {
     if (this.diagnostics || !this.robot.ready || !['ready','done'].includes(this.mode)) return;
     this.feedback.unlock();
+    this.robot.level=this.difficulty.selected;
     this.round=1;
     this.wins=[0,0];
     this.totals=[0,0];
@@ -293,7 +296,7 @@ AFRAME.registerComponent('steel-fists',{
       if (hand.velocity.dot(aim)<0) continue;
       hand.spent=true;
       this.robotGrace=.13;
-      if (robot.state==='block') {
+      if (robot.guarding) {
         this.feedback.play('block');
         this.input.buzz(hand,.28);
         this.feedback.burst(hand.position,0x72e7ff,5);
@@ -303,8 +306,8 @@ AFRAME.registerComponent('steel-fists',{
       const damage=Math.round((headshot?14:11)+T.MathUtils.clamp(speed-2,0,5)*.8);
       this.health[1]=Math.max(0,this.health[1]-damage);
       this.chain++;
-      const stagger=this.chain%3===0;
-      robot.recoil(stagger?'stagger':'hit');
+      const stagger=this.chain%robot.level.stagger===0;
+      robot.takeHit(stagger);
       this.feedback.play('hit');
       this.input.buzz(hand,stagger?.84:.57);
       this.feedback.burst(hand.position,0xffb355,stagger?13:8);
@@ -323,6 +326,9 @@ AFRAME.registerComponent('steel-fists',{
     }
     const {input,robot}=this;
     input.update(dt,this.el.renderer.xr,robot,this.mode==='fight');
+    if (input.xr && input.roomReady && (this.mode==='ready' || this.mode==='done')) {
+      this.difficulty.updateStick(input.sources[1]);
+    }
     if (!input.xr || input.roomReady) {
       this.notice-=dt;
       if (this.notice<=0) this.message='';

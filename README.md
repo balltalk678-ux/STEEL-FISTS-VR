@@ -1,6 +1,19 @@
 # Steel Fists VR
 
-Steel Fists VR is an original one-on-one robot boxing game. It uses A-Frame, WebXR, JavaScript, a Blender model, and synthesized Web Audio. All runtime assets are local.
+Steel Fists VR is an original one-on-one robot boxing game. It uses A-Frame, WebXR, JavaScript, Blender models, and synthesized Web Audio. All runtime assets are local.
+
+## Choose your difficulty
+
+Select a level on the title or rematch screen. Inside VR, flick the **right stick up or down** and let it return to centre between changes. The selection stays fixed through all rounds and carries over to the rematch screen. Reloading starts on Easy.
+
+| Level | FLUX-09's tactics | Longest combo |
+| --- | --- | --- |
+| Easy | Original game balance and behaviour | 2 punches |
+| Medium | Shorter rests and occasional counters after blocking | 3 punches |
+| Hard | Guards early in the windup and resists interruptions | 4 punches |
+| Impossible | Guards throughout the windup and hits exceptionally hard | 5 punches |
+
+Each level uses the same glove size, punch detection and player damage calculation. On the higher levels, watch for the raised guard. Block, parry or slip the incoming punch and counter as FLUX-09 recovers. A short, gentle punch works on every level.
 
 ## Play on this PC
 
@@ -10,9 +23,9 @@ Click **Start fight** or press **Enter**. Press **J** for a head punch or **K** 
 
 ## Play on Meta Quest 3S
 
-Serve this entire folder from an HTTPS static host and open the page in Meta Quest Browser. Set **VR speed** before selecting **Enter VR**. The default is 0.9 m/s, and setting it to zero disables thumbstick translation for stationary play. Seated and standing play use your starting eye height.
+Serve this entire folder from an HTTPS static host and open the page in Meta Quest Browser. Open **VR settings** to set **Movement speed** before selecting **Enter VR**. The default is 0.9 m/s, and setting it to zero disables thumbstick translation for stationary play. Seated and standing play use your starting eye height.
 
-Press a controller trigger to start or rematch. Move with the **left thumbstick** relative to where you look. Flick the **right thumbstick** left or right for a 30-degree turn, then let it return to center before turning again. The ropes stop virtual movement.
+Press a controller trigger to start or rematch. Trigger and side grip have no effect during a match. Move with the **left thumbstick** relative to where you look. Flick the **right thumbstick** left or right for a 30-degree turn, then let it return to center before turning again. The ropes stop virtual movement.
 
 Each glove follows the corresponding controller's grip pose. Use short, controlled punches and raise your gloves to block. Move your head to slip or duck.
 
@@ -20,7 +33,7 @@ To inspect alignment, check **Show glove collisions** before entering VR. Green 
 
 ### Temporary VR diagnostics
 
-From the start or rematch screen, check **VR diagnostics · stationary target** and select **Enter VR**. A test sphere appears in front of you at chest height. The robot and round timer are inactive. Exit VR to end the test and clear the option.
+From the start or rematch screen, open **VR settings**, check **Stationary target diagnostics** and select **Enter VR**. A test sphere appears in front of you at chest height. The robot and round timer are inactive. Exit VR to end the test and clear the option.
 
 Move one glove gently into the sphere, then withdraw it and repeat at a different wrist angle. Rest the hand between attempts. Even a slow touch shows geometric contact. The separate punch check mirrors the game's VR punch conditions against a stationary head-sized sphere.
 
@@ -35,5 +48,7 @@ The bundled Windows server is for desktop play over localhost. The Quest needs t
 
 Open `assets/flux-09.blend` in Blender 4.5 to edit the robot. `tools/build_robot.py` recreates the source and exports `assets/flux-09.glb` when run in background Blender. The game poses the named rigid shell groups dynamically for attacks and reactions. Keep those names when re-exporting an edited model.
 
-The included A-Frame distribution is licensed under MIT. See `assets/AFRAME-LICENSE.txt`.
+The player gloves use `assets/gloves.blend` and `assets/gloves.glb`. Run `tools/build_gloves.py` in background Blender to regenerate both files. The art attaches to the existing tracked glove pivots.
+
+The included A-Frame distribution is licensed under MIT. See `assets/AFRAME-LICENSE.txt`. The local Anton and Oxanium fonts use the SIL Open Font License. See `assets/Anton-OFL.txt` and `assets/Oxanium-OFL.txt`.
 

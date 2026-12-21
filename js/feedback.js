@@ -1,3 +1,4 @@
+import {difficulties} from './difficulty.js';
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
 const BLUE='#32deff', ORANGE='#ff5628', WHITE='#f5f5eb';
@@ -88,35 +89,49 @@ function announcement(c,message) {
   c.restore();
 }
 
-function menu(c,result) {
-  plate(c,INK,[122,125,838,125,808,269,152,269]);
-  c.fillStyle=BLUE;
-  c.fillRect(153,265,327,5);
-  c.fillStyle=ORANGE;
-  c.fillRect(480,265,327,5);
-  c.font='800 27px Oxanium, sans-serif';
-  c.fillStyle=WHITE;
-  if (result) {
-    const accent=result==='DEFEAT' ? ORANGE : BLUE;
-    c.fillText('STEEL FISTS VR',480,159);
-    headline(c,result,476,213,49,accent);
-    c.fillStyle=WHITE;
-    c.fillText('Press trigger for a rematch',480,250);
-  } else {
-    c.save();
-    c.font='56px Anton, sans-serif';
-    const left=c.measureText('STEEL').width;
-    const right=c.measureText('FISTS').width;
-    c.font='35px Anton, sans-serif';
-    const x=480-(left+right+24+c.measureText('VR').width)/2;
-    headline(c,'STEEL',x,187,56,WHITE,'left');
-    headline(c,'FISTS',x+left+12,187,56,ORANGE,'left');
-    headline(c,'VR',x+left+right+24,186,35,WHITE,'left');
-    c.restore();
-    c.fillText('Press trigger to start',480,222);
-    c.fillStyle='#cad8e8';
-    c.fillText('Raise gloves to block',480,254);
+function menu(c,result,selected,wins,shine) {
+  const accent=selected.color;
+  const boss=selected.name==='Impossible';
+  const metal=c.createLinearGradient(0,4,0,276);
+  metal.addColorStop(0,boss?'#5a0a21':'#23334a');
+  metal.addColorStop(.45,boss?'#240819':'#101c31');
+  metal.addColorStop(1,INK);
+  plate(c,metal,[12,4,948,4,916,276,44,276]);
+  plate(c,accent,[12,4,948,4,947,10,13,10]);
+  for (const x of [48,736]) {
+    for (let i=0;i<6;i++) {
+      const left=x+i*29;
+      plate(c,accent,[left+9,30,left+26,30,left+17,65,left,65]);
+    }
   }
+  const title=result ? result+'   '+wins[0]+' – '+wins[1] : 'STEEL FISTS VR';
+  headline(c,title,478,67,47,WHITE);
+  c.textAlign='center';
+  c.font='700 26px Oxanium, sans-serif';
+  c.fillStyle='#ccdaed';
+  c.fillText('Difficulty   /   Right stick up or down',480,106);
+  difficulties.forEach((level,i)=>{
+    const x=58+i*212;
+    const active=level===selected;
+    const fill=level.name==='Impossible'?'#471021':'#24324b';
+    plate(c,active?accent:fill,[x+10,122,x+206,122,x+196,191,x,191]);
+    c.save();
+    c.clip();
+    plate(c,'#ffffff12',[x,122,x+206,122,x+206,139,x,170]);
+    if (active && shine>0) {
+      const left=x+210-shine*32;
+      plate(c,'#ffffff66',[left+20,122,left+59,122,left+39,191,left,191]);
+    }
+    c.restore();
+    plate(c,level.color,[x+1,186,x+197,186,x+196,191,x,191]);
+    headline(c,level.name.toUpperCase(),x+100,169,32,active?'#060d1b':WHITE);
+  });
+  c.fillStyle=WHITE;
+  c.font='800 28px Oxanium, sans-serif';
+  c.fillText(result?'Press trigger for a rematch':'Press trigger to start',480,230);
+  c.font='600 23px Oxanium, sans-serif';
+  c.fillStyle='#ccdaed';
+  c.fillText('Raise gloves to block',480,260);
 }
 
 export class Feedback {
@@ -139,6 +154,8 @@ export class Feedback {
     scene.add(panel);
     this.panel=panel;
     this.lastHud={};
+    this.selectionTime=0;
+    this.reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
     document.fonts.ready.then(()=>{ this.lastHud={}; });
 
     this.sparks=new T.InstancedMesh(
@@ -267,15 +284,22 @@ export class Feedback {
     }
     this.updateSparks(dt);
     const {health,wins,round,time,message,mode}=state;
+    const selected=state.difficulty.selected;
     const seconds=Math.ceil(time);
     const hud=this.lastHud;
+    // Eight texture updates for a selection sweep, none during a fight.
+    const picking=xr && (mode==='ready' || mode==='done');
+    if (!picking || this.reduceMotion.matches) this.selectionTime=0;
+    else if (hud.selected!==selected) this.selectionTime=.35;
+    else this.selectionTime=Math.max(0,this.selectionTime-dt);
+    const shine=Math.ceil(this.selectionTime*20);
     if (hud.player===health[0] && hud.robot===health[1] &&
         hud.playerWins===wins[0] && hud.robotWins===wins[1] &&
         hud.round===round && hud.seconds===seconds && hud.message===message &&
-        hud.mode===mode && hud.xr===xr) return;
+        hud.mode===mode && hud.xr===xr && hud.selected===selected && hud.shine===shine) return;
     this.lastHud={
       player:health[0], robot:health[1], playerWins:wins[0], robotWins:wins[1],
-      round, seconds, message, mode, xr
+      round, seconds, message, mode, xr, selected, shine
     };
     const clock='0:'+String(seconds).padStart(2,'0');
     $('round').textContent='ROUND '+round+' / 3';
@@ -291,9 +315,12 @@ export class Feedback {
     if (!xr) return;
     const c=this.ctx;
     c.clearRect(0,0,this.canvas.width,this.canvas.height);
-    scoreboard(c,health,wins,round,clock);
-    if (mode==='ready' || mode==='done') menu(c,mode==='done' ? message : '');
-    else announcement(c,message);
+    if (picking) {
+      menu(c,mode==='done' ? message : '',selected,wins,shine);
+    } else {
+      scoreboard(c,health,wins,round,clock);
+      announcement(c,message);
+    }
     this.texture.needsUpdate=true;
   }
 }

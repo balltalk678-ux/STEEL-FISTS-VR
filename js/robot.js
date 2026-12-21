@@ -1,4 +1,5 @@
 import {PERSONAL_SPACE} from './locomotion.js';
+import {difficulties} from './difficulty.js';
 
 const T = AFRAME.THREE;
 const V = () => new T.Vector3();
@@ -17,6 +18,7 @@ const ATTACKS = {
 
 export class Robot {
   constructor(entity, shadow) {
+    this.level=difficulties[0];
     this.root=entity.object3D;
     this.shadow=shadow;
     this.parts={};
@@ -60,7 +62,7 @@ export class Robot {
     this.direction=Math.random()<.5 ? -1 : 1;
     this.combo=[];
     this.lastAttack='';
-    this.transition('circle',roll(.4,.85));
+    this.transition('circle',roll(.4,.85)*this.level.rest);
   }
 
   transition(state, duration) {
@@ -74,7 +76,8 @@ export class Robot {
     const type=next || choices[Math.floor(Math.random()*choices.length)];
     this.lastAttack=type;
     this.arm=type==='cross' ? 1 : type==='jab' ? 0 : Number(Math.random()<.55);
-    this.attack=ATTACKS[type];
+    const base=ATTACKS[type];
+    this.attack={...base,damage:Math.round(base.damage*this.level.damage)};
     this.attackAim.copy(target);
     this.spent=false;
     this.transition('attack',this.attack.wind+this.attack.flight+this.attack.recover);
@@ -90,9 +93,37 @@ export class Robot {
     this.transition(kind,kind==='stagger' ? .76 : .24);
   }
 
+  takeHit(stagger) {
+    // Committed punches still take full damage. Staggers and parries
+    // interrupt them, even on Impossible.
+    const commit=this.level.commit;
+    if (!stagger && commit!==null && this.state==='attack' &&
+        this.age>=this.attack.wind*commit && this.age<this.attack.wind+this.attack.flight) return;
+    this.recoil(stagger?'stagger':'hit');
+  }
+
+  planCombo(head) {
+    const chance=this.level.combo+this.round*.05;
+    this.combo=Math.random()<chance ? [Math.random()<.65?'cross':'jab'] : [];
+    if (!this.combo.length) {
+      this.chooseAttack(head);
+      return;
+    }
+    while (this.combo.length+1<this.level.maxCombo && Math.random()<chance) {
+      const last=this.combo[this.combo.length-1];
+      this.combo.push(last==='hook'?'jab':'hook');
+    }
+    this.chooseAttack(head,'jab');
+  }
+
   get striking() {
     return this.state==='attack' && !this.spent && this.age >= this.attack.wind &&
       this.age <= this.attack.wind+this.attack.flight+.085;
+  }
+
+  get guarding() {
+    return this.state==='block' || (this.state==='attack' &&
+      this.age<this.attack.wind*this.level.guard);
   }
 
   update(dt, head, active, eyeHeight=head.y) {
@@ -119,7 +150,7 @@ export class Robot {
         if (phase>1.07) forward=-clamp((GUARD_DISTANCE-range)*4,0,.56);
         if (this.age>=this.duration) {
           if (this.combo.length && range<1.23) this.chooseAttack(head,this.combo.shift());
-          else this.transition('retreat',roll(.30,.52));
+          else this.transition('retreat',roll(.30,.52)*this.level.rest);
         }
       } else if (this.state==='circle') {
         forward=clamp((range-GUARD_DISTANCE)*3.3,-1.45,1.68);
@@ -129,9 +160,7 @@ export class Robot {
             this.direction*=-1;
             this.transition('slip',roll(.3,.47));
           } else {
-            this.combo=Math.random()<.34+this.round*.05 ? [Math.random()<.65?'cross':'jab'] : [];
-            if (this.combo.length) this.chooseAttack(head,'jab');
-            else this.chooseAttack(head);
+            this.planCombo(head);
           }
         }
       } else {
@@ -147,8 +176,14 @@ export class Robot {
           forward=-clamp((RESET_DISTANCE-range)*3.8,0,.78);
         }
         if (this.age>=this.duration) {
-          if (Math.random()<.32) this.direction*=-1;
-          this.transition('circle',roll(.40,.88)-.045*this.round);
+          if (this.level.cover && this.state==='hit' && Math.random()<this.level.cover) {
+            this.transition('block',roll(.35,.55));
+          } else if (this.level.cover && this.state==='block' && range<1.25) {
+            this.planCombo(head);
+          } else {
+            if (Math.random()<.32) this.direction*=-1;
+            this.transition('circle',(roll(.40,.88)-.045*this.round)*this.level.rest);
+          }
         }
       }
       if (range<PERSONAL_SPACE) forward=-1.65;
@@ -190,11 +225,14 @@ export class Robot {
     this.center.y-=.04;
     this.center.z+=.08;
     this.root.localToWorld(this.center);
+    const guarding=active && this.guarding;
     for (let i=0;i<2;i++) {
       const arm=this.arms[i], {side,suffix}=arm;
       const shoulder=arm.shoulderLocal.set(side*.365+lean*.55,1.47*h+bounce-dip,side*torque*-.24-recoil*.09);
-      const fist=arm.fistLocal.set(side*(state==='block' ? .16 : .25)+lean*.8,
-        (state==='block' ? 1.64 : 1.51)*h+bounce+side*pulse*.02-dip,.39-recoil*.13);
+      // Raise the free glove while winding up a protected punch.
+      const raised=guarding && (state==='block' || i!==this.arm);
+      const fist=arm.fistLocal.set(side*(raised ? .16 : .25)+lean*.8,
+        (raised ? 1.64 : 1.51)*h+bounce+side*pulse*.02-dip,.39-recoil*.13);
       if (state==='attack' && i===this.arm) {
         const wind=smooth(this.age/this.attack.wind)*(1-extension);
         const hook=this.lastAttack==='hook';
