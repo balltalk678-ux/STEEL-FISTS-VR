@@ -3,6 +3,11 @@ import {GloveCollider} from './glove.js';
 
 const T=AFRAME.THREE;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const GLOVE_OFFSET=V(0,.017,-.073);
+const DESKTOP_SCALE=V(.111,.104,.148);
+// Keep the forward reach of the original neutral grip at every wrist angle.
+const CONTACT_RADIUS=DESKTOP_SCALE.z;
+const desktopOffset=V();
 
 export class Input {
   constructor(rig, camera, command) {
@@ -16,31 +21,33 @@ export class Input {
     this.xr=false;
     this.roomReady=false;
     this.session=null;
+    this.desktopPad=new T.BoxGeometry(.159,.05,.099);
+    // A curved knuckle panel follows the round VR shell as the hand turns.
+    this.vrPad=new T.SphereGeometry(CONTACT_RADIUS+.0005,14,6,Math.PI*1.5-.85,1.7,.24,.68);
     this.hands=[-1,1].map(side=>{
       const root=new T.Group();
       const glove=new T.Mesh(new T.SphereGeometry(1,14,10),new T.MeshStandardMaterial({
         color:side<0?0x126b90:0x167b88,metalness:.27,roughness:.42
       }));
-      glove.scale.set(.111,.104,.148);
-      glove.position.set(0,.017,-.073);
+      glove.scale.copy(DESKTOP_SCALE);
       root.add(glove);
-      const knuckles=new T.Mesh(new T.BoxGeometry(.159,.05,.099),new T.MeshStandardMaterial({
+      const knuckles=new T.Mesh(this.desktopPad,new T.MeshStandardMaterial({
         color:0x1e3046,roughness:.46
       }));
-      knuckles.position.set(0,.085,-.091);
+      knuckles.position.set(0,.085,-.091).sub(GLOVE_OFFSET);
       root.add(knuckles);
       const cuff=new T.Mesh(new T.CylinderGeometry(.078,.091,.081,12),new T.MeshStandardMaterial({
         color:0x142537,roughness:.45
       }));
       cuff.rotation.x=Math.PI/2;
-      cuff.position.z=.075;
+      cuff.position.set(0,0,.075).sub(GLOVE_OFFSET);
       root.add(cuff);
       const stripe=new T.Mesh(new T.TorusGeometry(.083,.008,5,12),new T.MeshBasicMaterial({color:0x51f6e6}));
-      stripe.position.z=.085;
+      stripe.position.set(0,0,.085).sub(GLOVE_OFFSET);
       root.add(stripe);
       rig.add(root);
-      const collider=new GloveCollider(glove,knuckles,side<0 ? 0x38ff97 : 0xff50cd);
-      return {side,root,glove,collider,position:collider.center,previous:collider.previous,
+      const collider=new GloveCollider(glove,CONTACT_RADIUS,side<0 ? 0x38ff97 : 0xff50cd);
+      return {side,root,glove,knuckles,collider,position:collider.center,previous:collider.previous,
         velocity:V(),origin:V(),target:V(),active:false,grip:false,age:1,spent:false,pending:false,source:null};
     });
     window.addEventListener('keydown',event=>{
@@ -78,6 +85,17 @@ export class Input {
     this.roomReady=false;
     this.locomotion.reset();
     this.clear();
+    for (const {glove,knuckles} of this.hands) {
+      if (this.xr) {
+        glove.scale.setScalar(CONTACT_RADIUS);
+        knuckles.geometry=this.vrPad;
+        knuckles.position.set(0,0,0);
+      } else {
+        glove.scale.copy(DESKTOP_SCALE);
+        knuckles.geometry=this.desktopPad;
+        knuckles.position.set(0,.085,-.091).sub(GLOVE_OFFSET);
+      }
+    }
     if (session) session.addEventListener('selectstart',this.select);
   }
 
@@ -119,11 +137,8 @@ export class Input {
         hand.source=source;
         hand.grip=Boolean(source?.gamepad?.buttons?.[1]?.pressed);
         if (pose) {
-          // Use the physical grip, independent of the controller's pointing ray.
-          // Measuring translation here excludes wrist rotation and rig motion.
-          hand.velocity.subVectors(pose.transform.position,root.position).divideScalar(dt);
-          hand.velocity.applyQuaternion(this.rig.quaternion);
-          root.position.copy(pose.transform.position);
+          // Offset in rig space. Only the artwork turns around the grip anchor.
+          root.position.copy(pose.transform.position).add(GLOVE_OFFSET);
           root.quaternion.copy(pose.transform.orientation);
         }
       } else {
@@ -143,12 +158,12 @@ export class Input {
         const p=Math.max(0,Math.min(hand.age/.13,1,(.34-hand.age)/.17));
         root.position.copy(hand.origin).lerp(hand.target,p);
         root.rotation.set(-.18*(1-p),-side*.14,side*.11*(1-p),'YXZ');
+        root.position.add(desktopOffset.copy(GLOVE_OFFSET).applyQuaternion(root.quaternion));
       }
       root.visible=hand.active;
       hand.collider.update(wasActive);
       if (!hand.active) continue;
-      if (!this.xr) hand.velocity.subVectors(hand.position,hand.previous).divideScalar(dt);
-      if (!wasActive) hand.velocity.set(0,0,0);
+      hand.velocity.subVectors(hand.position,hand.previous).divideScalar(dt);
       if (this.xr && hand.velocity.lengthSq()<.15**2) hand.spent=false;
     }
   }
