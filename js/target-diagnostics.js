@@ -130,10 +130,11 @@ export class TargetDiagnostics {
     rig.localToWorld(axes.position.copy(pose.transform.position));
     axes.quaternion.copy(pose.transform.orientation).premultiply(rig.quaternion);
     reading.rotation.setFromQuaternion(axes.quaternion,'XYZ');
-    hand.glove.getWorldPosition(glove);
+    (hand.impactShell ?? hand.glove).getWorldPosition(glove);
     const point=this.target.position;
     const collider=hand.collider;
-    reading.meshOverlap=surfaceTouches(hand.glove,point) || surfaceTouches(hand.knuckles,point);
+    reading.meshOverlap=hand.impactShell ? surfaceTouches(hand.impactShell,point) :
+      surfaceTouches(hand.glove,point) || surfaceTouches(hand.knuckles,point);
     reading.overlap=collider.touches(point,point,TARGET_RADIUS);
     reading.swept=collider.touches(point,point,TARGET_RADIUS,true);
     reading.gap=point.distanceTo(collider.center)-collider.radius-TARGET_RADIUS;

@@ -1,14 +1,134 @@
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
+const BLUE='#32deff', ORANGE='#ff5628', WHITE='#f5f5eb';
+const INK='rgba(5,12,25,.95)';
+const SPARK_AXIS=new T.Vector3(0,0,1);
+const SPARK_COUNT=20;
+
+// Draw the entire VR overlay into one texture, only when a value changes.
+function plate(c,fill,points) {
+  c.beginPath();
+  c.moveTo(points[0],points[1]);
+  for (let i=2;i<points.length;i+=2) c.lineTo(points[i],points[i+1]);
+  c.closePath();
+  c.fillStyle=fill;
+  c.fill();
+}
+
+function headline(c,text,x,y,size,colour,align='center') {
+  c.save();
+  c.translate(x,y);
+  c.transform(1,0,-.14,1,0,0);
+  c.font=size+'px Anton, sans-serif';
+  c.textAlign=align;
+  c.fillStyle=colour;
+  c.fillText(text,0,0);
+  c.restore();
+}
+
+function fighter(c,right,health,wins) {
+  const colour=right ? ORANGE : BLUE;
+  c.save();
+  // Mirror the health rails so damage always drains away from the timer.
+  if (right) {
+    c.translate(960,0);
+    c.scale(-1,1);
+  }
+  plate(c,INK,[4,12,388,12,370,100,22,100]);
+  plate(c,colour,[4,12,15,12,33,100,22,100]);
+  c.transform(1,0,-.21,1,42,64);
+  c.fillStyle='#34435a';
+  c.fillRect(0,0,322,24);
+  const length=322*health/100;
+  c.fillStyle=colour;
+  c.fillRect(0,0,length,24);
+  c.fillStyle='rgba(255,255,255,.42)';
+  c.fillRect(0,0,length,4);
+  c.fillStyle='#0a1526';
+  for (let i=1;i<10;i++) c.fillRect(i*32.2,0,3,24);
+  for (let i=0;i<2;i++) {
+    const x=295-i*34;
+    c.fillStyle=i<wins ? colour : '#50617b';
+    c.fillRect(x,-38,25,22);
+    if (i>=wins) {
+      c.fillStyle='#101c30';
+      c.fillRect(x+3,-35,19,16);
+    }
+  }
+  c.restore();
+  if (right) headline(c,'FLUX-09',918,53,34,WHITE,'right');
+  else headline(c,'YOU',34,53,34,WHITE,'left');
+}
+
+function scoreboard(c,health,wins,round,clock) {
+  fighter(c,false,health[0],wins[0]);
+  fighter(c,true,health[1],wins[1]);
+  plate(c,'#74849a',[376,6,584,6,561,112,399,112]);
+  plate(c,'#081121',[380,9,580,9,558,108,402,108]);
+  c.textAlign='center';
+  c.font='800 25px Oxanium, sans-serif';
+  c.fillStyle='#cbd9ed';
+  c.fillText('ROUND '+round+' / 3',480,38,175);
+  headline(c,clock,475,96,54,WHITE);
+}
+
+function announcement(c,message) {
+  if (!message) return;
+  const hurt=message.startsWith('HIT ') || message==='ROUND LOST' || message==='FLUX BLOCKED';
+  const accent=hurt ? ORANGE : BLUE;
+  c.font='42px Anton, sans-serif';
+  const half=c.measureText(message).width/2+32;
+  c.save();
+  c.translate(480,127);
+  plate(c,INK,[-half+12,0,half+12,0,half,66,-half,66]);
+  for (const x of [-half-13,half+6]) {
+    plate(c,accent,[x+12,0,x+19,0,x+7,66,x,66]);
+  }
+  headline(c,message,-4,51,42,WHITE);
+  c.restore();
+}
+
+function menu(c,result) {
+  plate(c,INK,[122,125,838,125,808,269,152,269]);
+  c.fillStyle=BLUE;
+  c.fillRect(153,265,327,5);
+  c.fillStyle=ORANGE;
+  c.fillRect(480,265,327,5);
+  c.font='800 27px Oxanium, sans-serif';
+  c.fillStyle=WHITE;
+  if (result) {
+    const accent=result==='DEFEAT' ? ORANGE : BLUE;
+    c.fillText('STEEL FISTS VR',480,159);
+    headline(c,result,476,213,49,accent);
+    c.fillStyle=WHITE;
+    c.fillText('Press trigger for a rematch',480,250);
+  } else {
+    c.save();
+    c.font='56px Anton, sans-serif';
+    const left=c.measureText('STEEL').width;
+    const right=c.measureText('FISTS').width;
+    c.font='35px Anton, sans-serif';
+    const x=480-(left+right+24+c.measureText('VR').width)/2;
+    headline(c,'STEEL',x,187,56,WHITE,'left');
+    headline(c,'FISTS',x+left+12,187,56,ORANGE,'left');
+    headline(c,'VR',x+left+right+24,186,35,WHITE,'left');
+    c.restore();
+    c.fillText('Press trigger to start',480,222);
+    c.fillStyle='#cad8e8';
+    c.fillText('Raise gloves to block',480,254);
+  }
+}
 
 export class Feedback {
   constructor(scene) {
     this.canvas=document.createElement('canvas');
-    this.canvas.width=768;
-    this.canvas.height=224;
+    this.canvas.width=960;
+    this.canvas.height=280;
     this.ctx=this.canvas.getContext('2d');
     this.texture=new T.CanvasTexture(this.canvas);
     this.texture.colorSpace=T.SRGBColorSpace;
+    this.texture.generateMipmaps=false;
+    this.texture.minFilter=T.LinearFilter;
     const panel=new T.Mesh(new T.PlaneGeometry(2.9,.846),new T.MeshBasicMaterial({
       map:this.texture,transparent:true,depthWrite:false,fog:false
     }));
@@ -18,13 +138,20 @@ export class Feedback {
     panel.renderOrder=1;
     scene.add(panel);
     this.panel=panel;
-    this.lastHud='';
-    this.particles=Array.from({length:20},()=>{
-      const mesh=new T.Mesh(new T.BoxGeometry(.021,.021,.075),new T.MeshBasicMaterial({color:0xffce64}));
-      mesh.visible=false;
-      scene.add(mesh);
-      return {mesh,velocity:new T.Vector3(),life:0};
-    });
+    this.lastHud={};
+    document.fonts.ready.then(()=>{ this.lastHud={}; });
+
+    this.sparks=new T.InstancedMesh(
+      new T.BoxGeometry(.021,.021,.075),new T.MeshBasicMaterial(),SPARK_COUNT
+    );
+    this.sparks.visible=false;
+    this.sparks.frustumCulled=false;
+    this.sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(this.sparks);
+    this.particles=Array.from({length:SPARK_COUNT},()=>({
+      pose:new T.Object3D(), velocity:new T.Vector3(), color:new T.Color(), life:0
+    }));
+    this.direction=new T.Vector3();
   }
 
   unlock() {
@@ -94,14 +221,38 @@ export class Feedback {
   }
 
   burst(point, color, count=9) {
-    for (const part of this.particles.filter(item=>!item.life).slice(0,count)) {
-      part.mesh.position.copy(point);
-      part.mesh.material.color.setHex(color);
+    for (const part of this.particles) {
+      if (count<=0) break;
+      if (part.life) continue;
+      part.pose.position.copy(point);
+      part.color.setHex(color);
       part.velocity.set((Math.random()-.5)*3.6,.4+Math.random()*2.6,(Math.random()-.5)*3.1);
-      part.mesh.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),part.velocity.clone().normalize());
+      part.pose.quaternion.setFromUnitVectors(SPARK_AXIS,this.direction.copy(part.velocity).normalize());
       part.life=.18+Math.random()*.20;
-      part.mesh.scale.setScalar(1);
-      part.mesh.visible=true;
+      count--;
+    }
+  }
+
+  updateSparks(dt) {
+    // Pack only the live sparks into the batch, including overlapping hits.
+    let count=0;
+    for (const part of this.particles) {
+      if (!part.life) continue;
+      part.life=Math.max(0,part.life-dt);
+      if (!part.life) continue;
+      part.pose.position.addScaledVector(part.velocity,dt);
+      part.velocity.y-=7*dt;
+      part.pose.scale.setScalar(Math.min(1,part.life*8));
+      part.pose.updateMatrix();
+      this.sparks.setMatrixAt(count,part.pose.matrix);
+      this.sparks.setColorAt(count,part.color);
+      count++;
+    }
+    this.sparks.count=count;
+    this.sparks.visible=count>0;
+    if (count) {
+      this.sparks.instanceMatrix.needsUpdate=true;
+      this.sparks.instanceColor.needsUpdate=true;
     }
   }
 
@@ -114,62 +265,35 @@ export class Feedback {
       this.panel.position.y+=.79;
       this.panel.rotation.y=Math.atan2(-forward.x,-forward.z);
     }
-    for (const part of this.particles) {
-      if (!part.life) continue;
-      part.life=Math.max(0,part.life-dt);
-      part.mesh.visible=part.life>0;
-      part.mesh.position.addScaledVector(part.velocity,dt);
-      part.velocity.y-=7*dt;
-      part.mesh.scale.setScalar(Math.min(1,part.life*8));
-    }
+    this.updateSparks(dt);
     const {health,wins,round,time,message,mode}=state;
     const seconds=Math.ceil(time);
+    const hud=this.lastHud;
+    if (hud.player===health[0] && hud.robot===health[1] &&
+        hud.playerWins===wins[0] && hud.robotWins===wins[1] &&
+        hud.round===round && hud.seconds===seconds && hud.message===message &&
+        hud.mode===mode && hud.xr===xr) return;
+    this.lastHud={
+      player:health[0], robot:health[1], playerWins:wins[0], robotWins:wins[1],
+      round, seconds, message, mode, xr
+    };
     const clock='0:'+String(seconds).padStart(2,'0');
-    const key=[Math.ceil(health[0]),Math.ceil(health[1]),...wins,round,clock,message,mode,xr].join('|');
-    if (key===this.lastHud) return;
-    this.lastHud=key;
     $('round').textContent='ROUND '+round+' / 3';
     $('timer').textContent=clock;
     $('player-health').value=health[0];
     $('robot-health').value=health[1];
-    $('player-wins').textContent=wins[0];
-    $('robot-wins').textContent=wins[1];
+    for (const [i,id] of ['player-wins','robot-wins'].entries()) {
+      const score=$(id);
+      score.textContent=wins[i];
+      score.dataset.wins=wins[i];
+    }
     $('feedback').textContent=message;
     if (!xr) return;
     const c=this.ctx;
-    c.clearRect(0,0,768,224);
-    c.fillStyle='#081322';
-    c.fillRect(0,0,768,224);
-    c.fillStyle='#365268';
-    c.fillRect(0,0,768,4);
-    c.font='bold 24px sans-serif';
-    c.fillStyle='#dbf8ff';
-    c.textAlign='left';
-    c.fillText('YOU   '+wins[0],31,52);
-    c.textAlign='right';
-    c.fillText('FLUX-09   '+wins[1],737,52);
-    c.textAlign='center';
-    c.font='bold 23px sans-serif';
-    c.fillText('ROUND '+round+' / 3',384,45);
-    c.font='bold 40px sans-serif';
-    c.fillText(clock,384,91);
-    for (let i=0;i<2;i++) {
-      const x=i?489:31;
-      c.fillStyle='#304055';
-      c.fillRect(x,69,248,15);
-      c.fillStyle=i?'#ff8051':'#69f9ed';
-      c.fillRect(x,69,248*health[i]/100,15);
-    }
-    c.font='bold 36px sans-serif';
-    c.fillStyle='#69f9ed';
-    c.fillText(message || (mode==='ready'?'STEEL FISTS VR':''),384,145);
-    c.font='23px sans-serif';
-    c.fillStyle='#deedff';
-    if (mode==='ready') {
-      c.fillText('Press trigger to start',384,181);
-      c.fillText('Raise gloves to block',384,209);
-    }
-    if (mode==='done') c.fillText('Press trigger for a rematch',384,192);
+    c.clearRect(0,0,this.canvas.width,this.canvas.height);
+    scoreboard(c,health,wins,round,clock);
+    if (mode==='ready' || mode==='done') menu(c,mode==='done' ? message : '');
+    else announcement(c,message);
     this.texture.needsUpdate=true;
   }
 }

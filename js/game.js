@@ -4,6 +4,7 @@ import {Input} from './input.js';
 import {Feedback} from './feedback.js';
 import {DEFAULT_SPEED,MAX_SPEED} from './locomotion.js';
 import {TargetDiagnostics} from './target-diagnostics.js';
+import {installGloveArt} from './glove-art.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -38,9 +39,20 @@ AFRAME.registerComponent('steel-fists',{
     this.wins=[0,0];
     this.message='';
     this.notice=0;
-    this.robot=new Robot($('robot'),buildArena(scene.object3D));
+    this.arena=buildArena(scene.object3D);
+    this.robot=new Robot($('robot'),this.arena.shadow);
     this.feedback=new Feedback(scene.object3D);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
+    $('equipment').addEventListener('model-loaded',event=>{
+      installGloveArt(this.input.hands,event.detail.model);
+    });
+    const settings=$('settings');
+    window.addEventListener('pointerdown',event=>{
+      if (!settings.contains(event.target)) settings.open=false;
+    });
+    window.addEventListener('keydown',event=>{
+      if (event.key==='Escape') settings.open=false;
+    });
     const diagnosticOption=$('target-diagnostics');
     const debug=$('glove-debug');
     const updateDebug=()=>{
@@ -67,6 +79,14 @@ AFRAME.registerComponent('steel-fists',{
     });
     const load=event=>{
       try {
+        event.detail.model.traverse(part=>{
+          const material=part.material;
+          if (material?.name==='Flux | amber emitters') {
+            material.color.setHex(0x351200);
+            material.emissive.setHex(0xff7808);
+            material.emissiveIntensity=2.5;
+          }
+        });
         this.robot.load(event.detail.model);
         $('start').disabled=false;
         $('start').textContent='Start fight';
@@ -121,6 +141,38 @@ AFRAME.registerComponent('steel-fists',{
   syncMenu() {
     $('menu').hidden=this.input.xr || !['ready','done'].includes(this.mode);
     $('diagnostic-option').hidden=$('menu').hidden;
+    $('hud').classList.toggle('menu-open',!$('menu').hidden);
+    $('settings').open=false;
+    if ($('menu').hidden && this.portrait) {
+      this.el.camera.fov=this.portrait.fov;
+      this.el.camera.clearViewOffset();
+      this.input.camera.rotation.set(0,0,0);
+      this.input.camera.position.copy(this.input.head);
+      this.portrait=null;
+    }
+  },
+
+  // The title screen uses an off-centre view of the live boxer. Combat and
+  // headset sessions use the standard A-Frame projection and tracked pose.
+  framePortrait() {
+    const camera=this.el.camera, view=this.input.camera;
+    const width=window.innerWidth, height=window.innerHeight;
+    const narrow=width<=600;
+    if (!this.portrait || this.portrait.width!==width || this.portrait.height!==height) {
+      this.portrait={width,height,fov:this.portrait?.fov ?? camera.fov};
+      camera.fov=narrow ? 67 : 47;
+      camera.setViewOffset(width,height,width*(narrow ? -.065 : -.205),height*(narrow ? .18 : 0),width,height);
+    }
+    const body=this.robot.root;
+    const distance=narrow ? 1.78 : 1.56;
+    view.position.set(.32,1.29,distance);
+    body.localToWorld(view.position);
+    view.rotation.set(.055,body.rotation.y+Math.atan2(.32,distance),0,'YXZ');
+    // Pose the title portrait after the idle animation, outside active rounds.
+    const {Head,FistR}=this.robot.parts;
+    Head.rotation.set(.06,.14,-.065);
+    FistR.position.y-=.065;
+    for (const hand of this.input.hands) hand.root.visible=false;
   },
 
   start() {
@@ -264,6 +316,7 @@ AFRAME.registerComponent('steel-fists',{
   tick(time,delta) {
     if (!this.robot.ready || !this.el.renderer || delta<=0) return;
     const dt=Math.min(delta/1000,.065);
+    this.arena.update(time*.001);
     if (this.diagnostics) {
       this.diagnostics.update(dt,this.el.renderer.xr);
       return;
@@ -290,6 +343,7 @@ AFRAME.registerComponent('steel-fists',{
       this.robotGrace-=dt;
       this.playerGrace-=dt;
       robot.update(dt,input.head,live,input.locomotion.eyeHeight ?? input.head.y);
+      if (!input.xr && !$('menu').hidden) this.framePortrait();
       if (live) {
         this.time=Math.max(0,this.time-dt);
         this.incoming();
