@@ -10,7 +10,11 @@ Click **Start fight** or press **Enter**. Press **J** for a head punch or **K** 
 
 ## Play on Meta Quest 3S
 
-Serve this entire folder from an HTTPS static host and open the page in Meta Quest Browser. Select **Enter VR**, then press a controller trigger to start or rematch. Each glove follows the corresponding controller's grip pose. Raise your gloves to block, or hold a controller's side grip button and meet the incoming glove or forearm for a catch. Move your head to slip or duck. The game uses physical movement in place.
+Serve this entire folder from an HTTPS static host and open the page in Meta Quest Browser. Set **VR speed** before selecting **Enter VR**. The default is 0.9 m/s, and setting it to zero disables thumbstick translation for stationary play. Seated and standing play use your starting eye height.
+
+Press a controller trigger to start or rematch. Move with the **left thumbstick** relative to where you look. Flick the **right thumbstick** left or right for a 30-degree turn, then let it return to center before turning again. The ropes stop virtual movement.
+
+Each glove follows the corresponding controller's grip pose. Use short, controlled punches, raise your gloves to block, or hold a controller's side grip button and meet the incoming glove or forearm for a catch. Move your head to slip or duck.
 
 The bundled Windows server is for desktop play over localhost. The Quest needs to reach an HTTPS URL from its own browser. [WebXR reference spaces](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API/Geometry)
 

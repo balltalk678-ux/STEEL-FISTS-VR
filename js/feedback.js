@@ -12,7 +12,10 @@ export class Feedback {
     const panel=new T.Mesh(new T.PlaneGeometry(2.9,.846),new T.MeshBasicMaterial({
       map:this.texture,transparent:true,depthWrite:false,fog:false
     }));
-    panel.position.set(0,2.68,-2.78);
+    panel.scale.setScalar(.68);
+    panel.visible=false;
+    panel.material.depthTest=false;
+    panel.renderOrder=1;
     scene.add(panel);
     this.panel=panel;
     this.lastHud='';
@@ -102,7 +105,15 @@ export class Feedback {
     }
   }
 
-  update(dt,state,xr) {
+  update(dt,state,input) {
+    const {xr,head,roomReady,locomotion}=input;
+    this.panel.visible=xr && roomReady;
+    if (this.panel.visible) {
+      const {forward}=locomotion;
+      this.panel.position.copy(head).addScaledVector(forward,2.3);
+      this.panel.position.y+=.79;
+      this.panel.rotation.y=Math.atan2(-forward.x,-forward.z);
+    }
     for (const part of this.particles) {
       if (!part.life) continue;
       part.life=Math.max(0,part.life-dt);
@@ -124,7 +135,6 @@ export class Feedback {
     $('player-wins').textContent=wins[0];
     $('robot-wins').textContent=wins[1];
     $('feedback').textContent=message;
-    this.panel.visible=xr;
     if (!xr) return;
     const c=this.ctx;
     c.clearRect(0,0,768,224);

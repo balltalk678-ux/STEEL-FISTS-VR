@@ -1,9 +1,14 @@
+import {Locomotion} from './locomotion.js';
+
 const T=AFRAME.THREE;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 
 export class Input {
-  constructor(scene, camera, command) {
+  constructor(rig, camera, command) {
     this.camera=camera;
+    this.rig=rig;
+    this.locomotion=new Locomotion(rig);
+    this.sources=[null,null];
     this.keys=new Set();
     this.head=V(0,1.67,0);
     this.lean=V();
@@ -32,9 +37,9 @@ export class Input {
       const stripe=new T.Mesh(new T.TorusGeometry(.083,.008,5,12),new T.MeshBasicMaterial({color:0x51f6e6}));
       stripe.position.z=.085;
       root.add(stripe);
-      scene.add(root);
+      rig.add(root);
       return {side,root,glove,position:V(),previous:V(),velocity:V(),origin:V(),target:V(),
-        active:false,grip:false,age:1,spent:false,pending:false,source:null};
+        tracked:V(),active:false,grip:false,age:1,spent:false,pending:false,source:null};
     });
     window.addEventListener('keydown',event=>{
       if (event.altKey || event.ctrlKey || event.metaKey || this.xr) return;
@@ -69,6 +74,7 @@ export class Input {
     this.session=session;
     this.xr=Boolean(session);
     this.roomReady=false;
+    this.locomotion.reset();
     this.clear();
     if (session) session.addEventListener('selectstart',this.select);
   }
@@ -79,7 +85,18 @@ export class Input {
     if (this.xr) {
       const viewer=frame && space && frame.getViewerPose(space);
       this.roomReady=Boolean(viewer);
-      if (viewer) this.head.copy(viewer.transform.position);
+      this.sources.fill(null);
+      for (const source of this.session.inputSources) {
+        if (!source.gripSpace) continue;
+        if (source.handedness==='left') this.sources[0]=source;
+        if (source.handedness==='right') this.sources[1]=source;
+      }
+      if (viewer) {
+        this.locomotion.update(dt,viewer.transform,this.sources[0],this.sources[1],robot.root.position);
+        this.rig.localToWorld(this.head.copy(viewer.transform.position));
+      } else {
+        this.locomotion.velocity.set(0,0,0);
+      }
     } else {
       const x=(Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA')))*.34;
       const y=this.keys.has('KeyS') ? -.38 : 0;
@@ -94,7 +111,7 @@ export class Input {
       const wasActive=hand.active;
       hand.previous.copy(hand.position);
       if (this.xr) {
-        const source=Array.from(this.session.inputSources).find(s=>s.handedness===(i?'right':'left') && s.gripSpace);
+        const source=this.sources[i];
         const pose=this.roomReady && source && frame.getPose(source.gripSpace,space);
         hand.active=Boolean(pose);
         hand.source=source;
@@ -102,6 +119,11 @@ export class Input {
         if (pose) {
           root.position.copy(pose.transform.position);
           root.quaternion.copy(pose.transform.orientation);
+          // Put both samples in the current rig transform so stick movement
+          // and snap turns never count as a physical swing.
+          this.rig.localToWorld(hand.previous.copy(hand.tracked));
+          hand.tracked.copy(hand.glove.position).applyQuaternion(root.quaternion).add(root.position);
+          this.rig.localToWorld(hand.position.copy(hand.tracked));
         }
       } else {
         hand.active=true;
@@ -123,11 +145,10 @@ export class Input {
       }
       root.visible=hand.active;
       if (!hand.active) continue;
-      root.updateMatrixWorld(true);
-      root.localToWorld(hand.position.copy(hand.glove.position));
+      if (!this.xr) root.localToWorld(hand.position.copy(hand.glove.position));
       if (!wasActive) hand.previous.copy(hand.position);
       hand.velocity.subVectors(hand.position,hand.previous).divideScalar(dt);
-      if (this.xr && hand.velocity.lengthSq()<1.35) hand.spent=false;
+      if (this.xr && hand.velocity.lengthSq()<.16) hand.spent=false;
     }
   }
 

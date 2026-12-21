@@ -2,6 +2,7 @@ import {buildArena} from './arena.js';
 import {Robot} from './robot.js';
 import {Input} from './input.js';
 import {Feedback} from './feedback.js';
+import {DEFAULT_SPEED,MAX_SPEED} from './locomotion.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -27,7 +28,24 @@ AFRAME.registerComponent('steel-fists',{
     this.notice=0;
     this.robot=new Robot($('robot'),buildArena(scene.object3D));
     this.feedback=new Feedback(scene.object3D);
-    this.input=new Input(scene.object3D,$('view').object3D,()=>this.start());
+    this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
+    const speed=$('vr-speed');
+    const setSpeed=value=>{
+      const amount=T.MathUtils.clamp(value,0,MAX_SPEED);
+      this.input.locomotion.speed=amount;
+      speed.value=amount;
+      $('vr-speed-label').value=amount===0 ? 'Stationary' : amount.toFixed(1)+' m/s';
+    };
+    let storedSpeed=DEFAULT_SPEED;
+    try {
+      const stored=localStorage.getItem('steel-fists-vr-speed');
+      if (stored!==null && Number.isFinite(Number(stored))) storedSpeed=Number(stored);
+    } catch {}
+    setSpeed(storedSpeed);
+    speed.addEventListener('input',()=>{
+      setSpeed(speed.valueAsNumber);
+      try { localStorage.setItem('steel-fists-vr-speed',speed.value); } catch {}
+    });
     const load=event=>{
       try {
         this.robot.load(event.detail.model);
@@ -88,7 +106,8 @@ AFRAME.registerComponent('steel-fists',{
   beginRound() {
     this.health=[100,100];
     this.time=ROUND_TIME;
-    this.robot.reset(this.round);
+    const {input}=this;
+    this.robot.reset(this.round,input.roomReady ? input.head : null,input.locomotion.forward);
     this.robotGrace=0;
     this.playerGrace=0;
     this.chain=0;
@@ -140,11 +159,11 @@ AFRAME.registerComponent('steel-fists',{
       const gloveContact=segmentDistanceSq(zero,start,end)<.22**2;
       const armContact=segmentDistanceSq(hand.position,arm.elbow,arm.hand)<.18**2 ||
         segmentDistanceSq(hand.position,arm.oldElbow,arm.previous)<.16**2;
-      const nearGuard=hand.position.distanceToSquared(head)<.51**2;
+      const nearGuard=hand.position.distanceToSquared(head)<(this.input.xr ? .57 : .51)**2;
       const desktopCatch=!this.input.xr && hand.grip && threat;
       const desktopGuard=!this.input.xr && this.input.keys.has('Space') && threat;
       const catchArm=hand.grip && (gloveContact || armContact || desktopCatch);
-      const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>3.1 &&
+      const parry=(gloveContact || armContact) && hand.velocity.lengthSq()>(this.input.xr ? .95**2 : 3.1) &&
         hand.velocity.dot(arm.aim.subVectors(arm.hand,arm.previous))<0;
       const block=desktopGuard || ((gloveContact || armContact) && (nearGuard || parry));
       if (catchArm || block) {
@@ -170,19 +189,20 @@ AFRAME.registerComponent('steel-fists',{
   outgoing() {
     if (this.robotGrace>0) return;
     const robot=this.robot;
+    const {xr}=this.input;
     for (const hand of this.input.hands) {
       if (!hand.active || hand.grip || hand.spent) continue;
       const speed=hand.velocity.length();
-      const punching=this.input.xr ? speed>1.48 : hand.age<=.17;
+      const punching=xr ? speed>.68 : hand.age<=.17;
       if (!punching) continue;
-      offset.subVectors(robot.center,hand.previous);
-      if (hand.velocity.dot(offset)<0) continue;
-      const headshot=segmentDistanceSq(robot.head,hand.previous,hand.position)<.222**2;
-      const bodyshot=segmentDistanceSq(robot.center,hand.previous,hand.position)<.322**2;
+      const headshot=segmentDistanceSq(robot.head,hand.previous,hand.position)<(xr ? .282 : .222)**2;
+      const bodyshot=segmentDistanceSq(robot.center,hand.previous,hand.position)<(xr ? .382 : .322)**2;
       if (!headshot && !bodyshot) {
-        if (!this.input.xr && hand.age<.055) robot.threaten();
+        if (!xr && hand.age<.055) robot.threaten();
         continue;
       }
+      const aim=offset.subVectors(xr && headshot ? robot.head : robot.center,hand.previous);
+      if (hand.velocity.dot(aim)<(xr ? .20*speed*aim.length() : 0)) continue;
       hand.spent=true;
       this.robotGrace=.13;
       if (robot.state==='block') {
@@ -229,7 +249,7 @@ AFRAME.registerComponent('steel-fists',{
       const live=this.mode==='fight';
       this.robotGrace-=dt;
       this.playerGrace-=dt;
-      robot.update(dt,input.head,live);
+      robot.update(dt,input.head,live,input.locomotion.eyeHeight ?? input.head.y);
       if (live) {
         this.time=Math.max(0,this.time-dt);
         this.incoming();
@@ -237,7 +257,7 @@ AFRAME.registerComponent('steel-fists',{
         if (this.time===0 || this.health.some(value=>value===0)) this.endRound();
       }
     }
-    this.feedback.update(dt,this,input.xr);
+    this.feedback.update(dt,this,input);
   }
 });
 

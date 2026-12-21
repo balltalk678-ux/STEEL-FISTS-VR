@@ -1,9 +1,14 @@
+import {PERSONAL_SPACE} from './locomotion.js';
+
 const T = AFRAME.THREE;
 const V = () => new T.Vector3();
 const clamp = T.MathUtils.clamp;
 const smooth = x => { x=clamp(x,0,1); return x*x*(3-2*x); };
 const roll = (a,b) => a+Math.random()*(b-a);
 const DOWN = new T.Vector3(0,-1,0);
+const GUARD_DISTANCE=1.01;
+const RESET_DISTANCE=1.09;
+const MIN_X=-2.42, MAX_X=2.42, MIN_Z=-3.38, MAX_Z=1.46;
 const ATTACKS = {
   jab: {wind:.48, flight:.18, recover:.29, damage:11, step:.28},
   cross: {wind:.64, flight:.21, recover:.37, damage:16, step:.34},
@@ -36,9 +41,18 @@ export class Robot {
     this.ready=true;
   }
 
-  reset(round) {
+  reset(round, head, forward) {
     this.round=round;
-    this.root.position.set(0,0,-1.39);
+    const position=this.root.position;
+    position.set(0,0,-1.12);
+    if (head && forward) {
+      position.set(clamp(head.x+forward.x*1.12,MIN_X,MAX_X),0,
+        clamp(head.z+forward.z*1.12,MIN_Z,MAX_Z));
+      if (Math.hypot(position.x-head.x,position.z-head.z)<.82) {
+        position.set(clamp(head.x-forward.x*1.12,MIN_X,MAX_X),0,
+          clamp(head.z-forward.z*1.12,MIN_Z,MAX_Z));
+      }
+    }
     this.root.rotation.y=0;
     this.clock=0;
     this.walk=0;
@@ -81,18 +95,19 @@ export class Robot {
       this.age <= this.attack.wind+this.attack.flight+.085;
   }
 
-  update(dt, head, active) {
+  update(dt, head, active, eyeHeight=head.y) {
     if (!this.ready) return;
     const root=this.root;
     this.clock+=dt;
-    this.height=T.MathUtils.damp(this.height,clamp((head.y+.08)/1.74,.77,1.14),2.6,dt);
+    this.height=T.MathUtils.damp(this.height,clamp((eyeHeight+.08)/1.74,.63,1.14),2.6,dt);
     const radial=this.radial.set(head.x-root.position.x,0,head.z-root.position.z);
     const range=radial.length();
     if (range>.001) radial.multiplyScalar(1/range);
+    else radial.set(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
     let forward=0, lateral=0;
     if (active) {
       this.age+=dt;
-      if (range<.73 && !['retreat','caught','stagger'].includes(this.state)) {
+      if (range<PERSONAL_SPACE && !['retreat','caught','stagger'].includes(this.state)) {
         this.combo=[];
         this.transition('retreat',.52);
       }
@@ -100,16 +115,16 @@ export class Robot {
         const {wind,flight,step}=this.attack;
         const phase=(this.age-wind)/flight;
         if (this.age<wind*.58) this.attackAim.lerp(head,1-Math.exp(-dt*10));
-        if (phase>-.42 && phase<.75 && range>.88) forward=step/(flight+wind*.3);
-        if (phase>1.07) forward=-.61;
+        if (phase>-.42 && phase<.75 && range>.85) forward=step/(flight+wind*.3);
+        if (phase>1.07) forward=-clamp((GUARD_DISTANCE-range)*4,0,.56);
         if (this.age>=this.duration) {
-          if (this.combo.length && range<1.49) this.chooseAttack(head,this.combo.shift());
+          if (this.combo.length && range<1.23) this.chooseAttack(head,this.combo.shift());
           else this.transition('retreat',roll(.30,.52));
         }
       } else if (this.state==='circle') {
-        forward=clamp((range-1.19)*2.5,-1.4,1.48);
+        forward=clamp((range-GUARD_DISTANCE)*3.3,-1.45,1.68);
         lateral=this.direction*(.43+.12*Math.sin(this.clock*2.4));
-        if (this.age>=this.duration && range<1.52) {
+        if (this.age>=this.duration && range<1.25) {
           if (Math.random()<.19) {
             this.direction*=-1;
             this.transition('slip',roll(.3,.47));
@@ -121,19 +136,25 @@ export class Robot {
         }
       } else {
         if (this.state==='retreat') {
-          forward=range<1.46 ? -1.23 : 0;
+          forward=clamp((range-RESET_DISTANCE)*4,-1.42,.85);
           lateral=this.direction*.47;
         }
-        if (this.state==='slip') lateral=this.direction*.86;
-        if (['caught','stagger','hit'].includes(this.state)) forward=range<1.48 ? -.88 : 0;
+        if (this.state==='slip') {
+          forward=clamp((range-GUARD_DISTANCE)*2,-.4,.65);
+          lateral=this.direction*.86;
+        }
+        if (['caught','stagger','hit'].includes(this.state)) {
+          forward=-clamp((RESET_DISTANCE-range)*3.8,0,.78);
+        }
         if (this.age>=this.duration) {
           if (Math.random()<.32) this.direction*=-1;
           this.transition('circle',roll(.40,.88)-.045*this.round);
         }
       }
+      if (range<PERSONAL_SPACE) forward=-1.65;
     }
-    root.position.x=clamp(root.position.x+(radial.x*forward+radial.z*lateral)*dt,-2.42,2.42);
-    root.position.z=clamp(root.position.z+(radial.z*forward-radial.x*lateral)*dt,-3.38,1.46);
+    root.position.x=clamp(root.position.x+(radial.x*forward+radial.z*lateral)*dt,MIN_X,MAX_X);
+    root.position.z=clamp(root.position.z+(radial.z*forward-radial.x*lateral)*dt,MIN_Z,MAX_Z);
     const angle=Math.atan2(head.x-root.position.x,head.z-root.position.z);
     const delta=Math.atan2(Math.sin(angle-root.rotation.y),Math.cos(angle-root.rotation.y));
     root.rotation.y+=delta*(1-Math.exp(-dt*12));
