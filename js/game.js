@@ -6,6 +6,7 @@ import {DEFAULT_SPEED,MAX_SPEED} from './locomotion.js';
 import {TargetDiagnostics} from './target-diagnostics.js';
 import {installGloveArt} from './glove-art.js';
 import {DifficultyMenu} from './difficulty.js';
+import {Walkout} from './walkout.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -43,6 +44,7 @@ AFRAME.registerComponent('steel-fists',{
     this.arena=buildArena(scene.object3D);
     this.robot=new Robot($('robot'),this.arena.shadow);
     this.feedback=new Feedback(scene.object3D);
+    this.walkout=new Walkout(scene.object3D,this.arena,this.feedback);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
     this.difficulty=new DifficultyMenu($('levels'));
     $('equipment').addEventListener('model-loaded',event=>{
@@ -54,7 +56,22 @@ AFRAME.registerComponent('steel-fists',{
     });
     window.addEventListener('keydown',event=>{
       if (event.key==='Escape') settings.open=false;
+      if (this.mode!=='walkout' || this.input.xr || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code==='Space' && !event.repeat) this.skipWalkout();
+      if (['KeyW','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(event.code)) {
+        event.preventDefault();
+        this.walkout.keys.add(event.code);
+      }
     });
+    window.addEventListener('keyup',event=>this.walkout.keys.delete(event.code));
+    window.addEventListener('blur',()=>this.walkout.keys.clear());
+    $('skip').addEventListener('click',()=>this.skipWalkout());
+    const advance=$('advance');
+    advance.addEventListener('pointerdown',event=>{
+      advance.setPointerCapture(event.pointerId);
+      this.walkout.keys.add('KeyW');
+    });
+    advance.addEventListener('lostpointercapture',()=>this.walkout.keys.delete('KeyW'));
     const diagnosticOption=$('target-diagnostics');
     const debug=$('glove-debug');
     const updateDebug=()=>{
@@ -131,6 +148,7 @@ AFRAME.registerComponent('steel-fists',{
         updateDebug();
       }
       this.input.setXR(null);
+      if (this.mode==='walkout') this.skipWalkout();
       this.syncMenu();
     });
   },
@@ -144,6 +162,8 @@ AFRAME.registerComponent('steel-fists',{
     $('menu').hidden=this.input.xr || !['ready','done'].includes(this.mode);
     $('diagnostic-option').hidden=$('menu').hidden;
     $('hud').classList.toggle('menu-open',!$('menu').hidden);
+    $('walkout').hidden=this.mode!=='walkout';
+    $('hud').classList.toggle('walking',this.mode==='walkout');
     $('settings').open=false;
     if ($('menu').hidden && this.portrait) {
       this.el.camera.fov=this.portrait.fov;
@@ -184,7 +204,22 @@ AFRAME.registerComponent('steel-fists',{
     this.round=1;
     this.wins=[0,0];
     this.totals=[0,0];
+    this.mode='walkout';
+    this.message='';
+    this.walkout.start(this.input,this.robot);
+    this.syncMenu();
+  },
+
+  skipWalkout() {
+    if (this.mode==='walkout') this.enterRing(true);
+  },
+
+  enterRing(skipped) {
+    const seconds=this.walkout.finish(this.input,this.robot,skipped);
     this.beginRound();
+    this.breakTime=seconds;
+    this.title(skipped ? '3' : 'ROUND 1',1.2);
+    this.walkout.count(0,seconds);
   },
 
   beginRound() {
@@ -325,7 +360,16 @@ AFRAME.registerComponent('steel-fists',{
       return;
     }
     const {input,robot}=this;
-    input.update(dt,this.el.renderer.xr,robot,this.mode==='fight');
+    const walking=this.mode==='walkout';
+    input.update(dt,this.el.renderer.xr,robot,this.mode==='fight',walking ? this.walkout : null);
+    if (walking) {
+      if (!input.xr || input.roomReady) {
+        const result=this.walkout.update(dt,input,robot);
+        if (result) this.enterRing(result==='skip');
+      }
+      this.feedback.update(dt,this,input);
+      return;
+    }
     if (input.xr && input.roomReady && (this.mode==='ready' || this.mode==='done')) {
       this.difficulty.updateStick(input.sources[1]);
     }
@@ -334,6 +378,10 @@ AFRAME.registerComponent('steel-fists',{
       if (this.notice<=0) this.message='';
       if (this.mode==='intro' || this.mode==='break') {
         this.breakTime-=dt;
+        if (this.walkout.countdown) {
+          const number=this.walkout.count(dt,this.breakTime);
+          if (number) this.title(String(number),1.15);
+        }
         if (this.breakTime<=0) {
           if (this.mode==='break') {
             this.round++;

@@ -34,7 +34,7 @@ header{
   clip-path:polygon(0 0,100% 0,100% 21%,21% 21%,21% 40%,46% 40%,46% 100%,0 100%,0 78%,26% 78%,26% 60%,0 60%);
   position:relative;
 }
-.brand:after{
+.brand:after,.walk-brand:before{
   content:'';position:absolute;margin-left:23px;margin-top:13px;background:var(--ember);
   width:21px;height:21px;transform:skewX(-15deg);clip-path:polygon(0 0,100% 0,100% 32%,44% 32%,44% 50%,84% 50%,84% 80%,44% 80%,44% 100%,0 100%);
 }
@@ -254,4 +254,65 @@ progress::-moz-progress-bar{background:var(--accent)}
   h1{font-size:15.6vh}
   main{top:51%}
   footer{bottom:3%}
+}
+
+/* The walkout has a route card in place of the fight scoreboard. */
+#hud.walking :is(header,footer,main,#feedback){display:none}
+#walkout{position:absolute;inset:0;background:linear-gradient(#03091ba6,transparent 18%,transparent 74%,#030819ac)}
+.walk-brand,#skip,#route{
+  position:absolute;display:flex;align-items:center;
+  text-transform:uppercase;gap:16px;
+}
+.walk-brand,#skip{top:clamp(20px,4.6vh,55px)}
+.walk-brand{
+  left:var(--pad);font-weight:800;letter-spacing:.18em;
+  filter:drop-shadow(0 3px 5px #040819);
+}
+.walk-brand:after{content:'LIVE';color:white;background:#eb233f;padding:5px 8px 3px;font-size:.66em;letter-spacing:.12em}
+.walk-brand .insignia{margin-right:5px}
+#walkout button{
+  pointer-events:auto;font-size:clamp(12px,1.1vw,18px);
+  padding:12px 16px;min-height:44px;
+  background:#0c162bea;border:1px solid #89b8cd8a;border-radius:3px;
+}
+#walkout #skip{
+  right:var(--pad);transform:skewX(-9deg);border-right:4px solid var(--ember);
+  box-shadow:0 6px 18px #0309195c;
+}
+#walkout #skip:is(:hover,:focus-visible){background:#c83914;border-color:#ff8f4f}
+#walkout kbd{text-transform:none;letter-spacing:.02em}
+#route{
+  left:50%;bottom:5vh;transform:translateX(-50%) skewX(-9deg);
+  min-width:min(90vw,476px);justify-content:space-between;
+  padding:13px 18px 17px 21px;
+  border:1px solid #baedff52;border-left:5px solid var(--ice);
+  background:linear-gradient(172deg,#263857f7,#111c36f7 51%,#071021f7 52%,#13213af7);
+  box-shadow:0 8px 18px #0007;
+}
+#route small{color:var(--ice);display:block;letter-spacing:.15em;font-weight:800;font-size:12px}
+#destination{font:400 clamp(20px,1.9vw,34px)/1.23 Anton,sans-serif;letter-spacing:.04em;white-space:nowrap}
+#walkout #advance{display:flex;align-items:center;gap:6px;white-space:nowrap;user-select:none;touch-action:none}
+#advance:active{box-shadow:inset 0 0 22px #39eaff77}
+#route .distance{position:absolute;bottom:0;left:0;width:100%;height:4px;background:#446284}
+#travel{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:left;background:var(--ice);box-shadow:0 0 12px var(--ice)}
+#route[data-phase=reveal],#route[data-phase=launch]{--ice:#ff7c3c}
+#route[data-phase=launch]{min-width:0;text-align:center}
+#route[data-phase=launch] #advance{display:none}
+#feedback[data-cue]{
+  font:400 clamp(58px,12vh,140px)/1 Anton,sans-serif;
+  color:white;top:19%;text-shadow:0 4px #f44817,0 8px #091326,0 0 30px #ff3b23ae;
+}
+@media(max-width:600px){
+  .walk-brand{gap:10px;font-size:12px}.walk-brand:after,#skip kbd{display:none}
+  .walk-brand:before{zoom:.72}
+  .walk-brand .insignia{margin-right:12px}
+  #route{gap:6px;padding:11px 10px 14px}
+  #walkout button{padding:9px}
+  #route small{font-size:10px}
+  #destination{font-size:18px}
+}
+@media(max-width:350px){
+  .walk-brand{font-size:10px}
+  #destination{font-size:16px}
+  #walkout #advance kbd{display:none}
 }

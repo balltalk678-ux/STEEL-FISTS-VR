@@ -99,7 +99,7 @@ export class Input {
     if (session) session.addEventListener('selectstart',this.select);
   }
 
-  update(dt,xrManager,robot,live) {
+  update(dt,xrManager,robot,live,route) {
     const frame=this.xr ? xrManager.getFrame() : null;
     const space=this.xr ? xrManager.getReferenceSpace() : null;
     if (this.xr) {
@@ -112,11 +112,13 @@ export class Input {
         if (source.handedness==='right') this.sources[1]=source;
       }
       if (viewer) {
-        this.locomotion.update(dt,viewer.transform,this.sources[0],this.sources[1],robot.root.position);
+        this.locomotion.update(dt,viewer.transform,this.sources[0],this.sources[1],robot.root.position,route);
         this.rig.localToWorld(this.head.copy(viewer.transform.position));
       } else {
         this.locomotion.velocity.set(0,0,0);
       }
+    } else if (route) {
+      route.desktop(dt,this);
     } else {
       const x=(Number(this.keys.has('KeyD'))-Number(this.keys.has('KeyA')))*.34;
       const y=this.keys.has('KeyS') ? -.38 : 0;
@@ -144,6 +146,11 @@ export class Input {
         hand.active=true;
         const guard=this.keys.has('Space');
         hand.origin.set(this.head.x+side*(guard?.20:.26),this.head.y-(guard?.16:.35),guard?-.31:-.35);
+        if (route) {
+          // Keep the foreground gloves at the bottom of the desktop shot
+          // as the camera looks down over the ring. XR always uses gripSpace.
+          hand.origin.set(side*.32,-.425,-.43).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+        }
         if (hand.pending && hand.age>.32 && live && !guard) {
           hand.age=0;
           hand.spent=false;

@@ -19,24 +19,28 @@ function mesh(parent,geometry,material,x=0,y=0,z=0) {
 
 // Group the repeated hardware by geometry and material. Instance colours
 // provide variation without extra lights, materials or per-frame updates.
-function makeBatch(geometry,material) {
+export function makeBatch(geometry,material) {
   const instances=[];
   const pose=new T.Object3D();
   return {
-    add(x,y,z,w,h,d,color,yaw=0,tilt=0,bank=0) {
+    add(x,y,z,w,h,d,color,yaw=0,tilt=0,bank=0,gate=false) {
       pose.position.set(x,y,z);
       pose.scale.set(w,h,d);
       pose.rotation.set(tilt,yaw,bank,'YXZ');
       pose.updateMatrix();
-      instances.push({matrix:pose.matrix.clone(),color:new T.Color(color)});
+      instances.push({matrix:pose.matrix.clone(),color:new T.Color(color),gate});
     },
     build(parent) {
       const batch=new T.InstancedMesh(geometry,material,instances.length);
+      // Put the removable ringside barricades last, so opening the gate
+      // changes only the instance count and never adds a draw call.
+      instances.sort((a,b)=>Number(a.gate)-Number(b.gate));
       instances.forEach(({matrix,color},index)=>{
         batch.setMatrixAt(index,matrix);
         batch.setColorAt(index,color);
       });
       parent.add(batch);
+      batch.userData.gateCount=instances.filter(item=>item.gate).length;
       return batch;
     }
   };
@@ -102,9 +106,11 @@ function buildStands(parent,boxes,leds,halo) {
   const flashMap=haloArt();
   const boards=makeBatch(new T.PlaneGeometry(1,1),basic({map:eventArt(true)}));
 
-  tier(parent,5.2,5.2,-.68,1.18,concrete);
-  tier(parent,5.19,5.19,.43,.037,rail);
-  tier(parent,6.1,10.4,.25,3.78,crowd,3);
+  const gate=[
+    tier(parent,5.2,5.2,-.68,1.18,concrete),
+    tier(parent,5.19,5.19,.43,.037,rail),
+    tier(parent,6.1,10.4,.25,3.78,crowd,3)
+  ];
   tier(parent,10.3,10.3,3.93,1.16,concrete);
   const ribbonMesh=tier(parent,10.24,10.24,4.1,.8,scoreStrip,8);
   tier(parent,10.2,10.2,5,.048,rail);
@@ -125,9 +131,10 @@ function buildStands(parent,boxes,leds,halo) {
       boards.add(dx*9.81,7.26,dz*9.81,5.72,2.22,1,0xffffff,a+Math.PI,-.16);
     }
     if(i%2===1) {
-      boxes.add(dx*5.13,.02,dz*5.13,1.42,.94,.21,INK,a);
-      leds.add(dx*4.99,.13,dz*4.99,1.21,.057,.01,accent,a);
-      halo.add(dx*4.94,.14,dz*4.94,2.3,.87,1,accent,a+Math.PI);
+      const removable=i===1 || i===31;
+      boxes.add(dx*5.13,.02,dz*5.13,1.42,.94,.21,INK,a,0,0,removable);
+      leds.add(dx*4.99,.13,dz*4.99,1.21,.057,.01,accent,a,0,0,removable);
+      halo.add(dx*4.94,.14,dz*4.94,2.3,.87,1,accent,a+Math.PI,0,0,removable);
     }
   }
   boards.build(parent);
@@ -148,11 +155,12 @@ function buildStands(parent,boxes,leds,halo) {
     }
     return sprites.build(parent);
   });
-  return time=>{
+  function animate(time) {
     ribbonMesh.rotation.y=.016*time;
     flashes[0].material.opacity=.08+.82*Math.pow(Math.sin(time*2.1),16);
     flashes[1].material.opacity=.12+.72*Math.pow(Math.cos(time*1.46),22);
-  };
+  }
+  return {gate,animate};
 }
 
 function buildRoof(parent,boxes,leds,halo) {
@@ -254,10 +262,10 @@ export function buildArena(scene) {
     map:glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending
   }));
   buildRing(arena,boxes,tubes,leds);
-  const animateStands=buildStands(arena,boxes,leds,halos);
+  const stands=buildStands(arena,boxes,leds,halos);
   buildRoof(arena,boxes,leds,halos);
   const sweep=beams(arena);
-  for(const batch of [boxes,tubes,leds,halos]) batch.build(arena);
+  const hardware=[boxes,tubes,leds,halos].map(batch=>batch.build(arena));
 
   // One low-resolution environment and two shadowless lights provide
   // specular highlights on moving armor at any angle around the ring.
@@ -276,8 +284,19 @@ export function buildArena(scene) {
   shadow.rotation.x=-Math.PI/2;
   return {
     shadow,
+    bowl:arena,
+    openEntrance(open) {
+      // The open-ended tiers start and end at +Z, six indices per segment.
+      stands.gate.forEach(({geometry},i)=>{
+        const cut=open ? (i===2 ? 3 : 4)*6 : 0;
+        geometry.setDrawRange(cut,geometry.index.count-2*cut);
+      });
+      for(const batch of hardware) {
+        batch.count=batch.instanceMatrix.count-(open ? batch.userData.gateCount : 0);
+      }
+    },
     update(time) {
-      animateStands(time);
+      stands.animate(time);
       sweep.rotation.y=.065*Math.sin(time*.45);
     }
   };

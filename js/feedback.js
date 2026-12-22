@@ -89,6 +89,42 @@ function announcement(c,message) {
   c.restore();
 }
 
+const routeCards={
+  tunnel:['01   /   BACKSTAGE','The Steel Dome'],
+  reveal:['02   /   MAIN EVENT','Reach the launch pad'],
+  launch:['03   /   RING ENTRY','Takeoff']
+};
+
+function routePanel(c,phase,step,stationary) {
+  const [leg,label]=routeCards[phase];
+  const tint=phase==='tunnel'?BLUE:ORANGE;
+  plate(c,INK,[75,12,889,12,862,158,48,158]);
+  plate(c,tint,[75,12,85,12,58,158,48,158]);
+  c.fillStyle=tint;
+  c.font='800 23px Oxanium,sans-serif';
+  c.textAlign='left';
+  c.fillText(leg,108,48);
+  headline(c,label.toUpperCase(),100,104,42,WHITE,'left');
+  c.fillStyle='#b3c8df';
+  c.font='700 24px Oxanium,sans-serif';
+  c.fillText(phase==='launch' ? 'Look down at the ring' : stationary ? 'Stationary mode' : 'Left stick to walk',94,136);
+  plate(c,'#354461',[78,151,862,151,861,158,77,158]);
+  c.fillStyle=tint;
+  c.fillRect(78,151,783*step/40,7);
+  plate(c,'#2a3652',[572,40,843,40,828,125,557,125]);
+  headline(c,'A / X    SKIP WALKOUT',699,94,30,WHITE);
+}
+
+function countPanel(c,message) {
+  const wide=message==='FIGHT'?172:68;
+  c.save();
+  c.translate(480,178);
+  plate(c,INK,[-wide+11,-58,wide+11,-58,wide-11,57,-wide-11,57]);
+  for(const x of [-wide-22,wide+10]) plate(c,ORANGE,[x+20,-58,x+32,-58,x+10,57,x-2,57]);
+  headline(c,message,-4,39,90,WHITE);
+  c.restore();
+}
+
 function menu(c,result,selected,wins,shine) {
   const accent=selected.color;
   const boss=selected.name==='Impossible';
@@ -287,6 +323,10 @@ export class Feedback {
     const selected=state.difficulty.selected;
     const seconds=Math.ceil(time);
     const hud=this.lastHud;
+    const walking=mode==='walkout';
+    const phase=walking ? state.walkout.phase : '';
+    const step=walking ? Math.round(state.walkout.progress*40) : 0;
+    const cue=(state.walkout.countdown && /^[123]$/.test(message)) || (round===1 && message==='FIGHT');
     // Eight texture updates for a selection sweep, none during a fight.
     const picking=xr && (mode==='ready' || mode==='done');
     if (!picking || this.reduceMotion.matches) this.selectionTime=0;
@@ -296,11 +336,32 @@ export class Feedback {
     if (hud.player===health[0] && hud.robot===health[1] &&
         hud.playerWins===wins[0] && hud.robotWins===wins[1] &&
         hud.round===round && hud.seconds===seconds && hud.message===message &&
-        hud.mode===mode && hud.xr===xr && hud.selected===selected && hud.shine===shine) return;
+        hud.mode===mode && hud.xr===xr && hud.selected===selected && hud.shine===shine &&
+        hud.phase===phase && hud.step===step) return;
     this.lastHud={
       player:health[0], robot:health[1], playerWins:wins[0], robotWins:wins[1],
-      round, seconds, message, mode, xr, selected, shine
+      round, seconds, message, mode, xr, selected, shine, phase, step
     };
+    const label=$('feedback');
+    label.toggleAttribute('data-cue',cue);
+    if (cue && !xr && !this.reduceMotion.matches && message!==hud.message) {
+      label.animate([{transform:'skewX(-9deg) scale(1.3)'},{transform:'skewX(-9deg)'}],{duration:240,easing:'ease-out'});
+    }
+    const c=this.ctx;
+    if (walking) {
+      if (xr) {
+        c.clearRect(0,0,this.canvas.width,this.canvas.height);
+        routePanel(c,phase,step,locomotion.speed===0);
+        this.texture.needsUpdate=true;
+      } else {
+        if (phase!==hud.phase || hud.xr) {
+          $('route').dataset.phase=phase;
+          [$('leg').textContent,$('destination').textContent]=routeCards[phase];
+        }
+        $('travel').style.transform='scaleX('+step/40+')';
+      }
+      return;
+    }
     const clock='0:'+String(seconds).padStart(2,'0');
     $('round').textContent='ROUND '+round+' / 3';
     $('timer').textContent=clock;
@@ -313,13 +374,13 @@ export class Feedback {
     }
     $('feedback').textContent=message;
     if (!xr) return;
-    const c=this.ctx;
     c.clearRect(0,0,this.canvas.width,this.canvas.height);
     if (picking) {
       menu(c,mode==='done' ? message : '',selected,wins,shine);
     } else {
       scoreboard(c,health,wins,round,clock);
-      announcement(c,message);
+      if (cue) countPanel(c,message);
+      else announcement(c,message);
     }
     this.texture.needsUpdate=true;
   }

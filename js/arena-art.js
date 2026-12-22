@@ -2,7 +2,7 @@ const T=AFRAME.THREE;
 
 // Paint the arena's static surfaces once. Shared UVs let a single texture
 // cover the circumference of a whole tier.
-function paint(width,height,draw) {
+export function paint(width,height,draw) {
   const canvas=document.createElement('canvas');
   canvas.width=width;
   canvas.height=height;
@@ -20,7 +20,7 @@ function randomSource(seed) {
   };
 }
 
-function emblem(c,x,y,size,color) {
+export function emblem(c,x,y,size,color) {
   c.save();
   c.translate(x-size*.4,y-size*.36);
   c.transform(size/100,0,-size/370,size/100,0,0);
@@ -29,7 +29,7 @@ function emblem(c,x,y,size,color) {
   c.restore();
 }
 
-function text(c,label,x,y,size,color,limit) {
+export function text(c,label,x,y,size,color,limit) {
   c.save();
   c.translate(x,y);
   c.transform(1,0,-.16,1,0,0);
