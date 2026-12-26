@@ -8,6 +8,7 @@
 <link rel="preload" href="assets/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/Oxanium.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="online.css">
 <script src="assets/aframe.min.js"></script>
 <script type="module" src="js/game.js"></script>
 </head>
@@ -40,6 +41,7 @@
         <progress id="robot-health" max="100" value="100"></progress>
       </div>
     </div>
+    <button type="button" id="multiplayer" disabled><svg viewBox="0 0 24 20" aria-hidden="true"><circle cx="8" cy="6" r="3.4"/><path d="M1 18v-1a7 6 0 0 1 14 0v1M15 3a3.4 3.4 0 0 1 0 6M17 11q6 1 6 7"/></svg>Multiplayer</button>
     <details id="settings">
       <summary aria-label="VR settings">
         <span class="sliders" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -73,6 +75,47 @@
     </div>
     <div id="vr-message" role="status"></div>
   </main>
+  <section class="net-card" id="net-dialog" aria-label="Private multiplayer" hidden>
+    <button type="button" id="net-back">‹ Back to solo</button>
+    <h2>Multiplayer</h2>
+    <p class="net-kicker">Private room &nbsp; / &nbsp; 2 players</p>
+    <button type="button" id="net-create" class="net-hot">Create room</button>
+    <form id="net-join">
+      <label for="net-code">Have a room code?</label>
+      <div>
+        <input type="text" id="net-code" required maxlength="12" placeholder="ABCD 2345" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="submit">Join</button>
+      </div>
+    </form>
+    <p id="net-error" role="alert"></p>
+    <p class="net-note">Share codes only with someone you trust. Direct play shares movement and may reveal your network address. No voice or public rooms.</p>
+  </section>
+  <section id="net-live" aria-label="Multiplayer arena" hidden>
+    <div class="net-bar">
+      <span id="net-status" role="status"></span>
+      <button id="net-copy" type="button" title="Copy room code"></button>
+      <button id="net-leave" type="button">Leave</button>
+    </div>
+    <div id="net-room" class="net-card">
+      <div class="net-seats"><span id="net-us"></span><span id="net-them"></span></div>
+      <h2 id="net-title"></h2>
+      <div id="net-modes">
+        <button data-mode="duel">Boxing</button><button data-mode="rush">Target Rush</button><button data-mode="signal">Signal Strike</button>
+      </div>
+      <p id="net-guide"></p>
+      <div class="net-actions">
+        <button id="net-ready" type="button" class="net-hot">Ready up</button>
+        <button id="net-return" type="button">Return to lobby</button>
+      </div>
+    </div>
+    <div id="net-board" hidden>
+      <div><span id="net-local"></span><progress max="100" aria-label="Your health"></progress></div>
+      <strong id="net-clock"></strong>
+      <div><span id="net-remote"></span><progress max="100" aria-label="Rival health"></progress></div>
+    </div>
+    <div id="net-cue" role="status"></div>
+    <div id="net-controls"><span></span><button type="button" id="net-abort">Return to lobby</button></div>
+  </section>
   <section id="walkout" aria-label="Fight Night Walkout" hidden>
     <div class="walk-brand"><i class="insignia" aria-hidden="true"></i>Fight Night</div>
     <button type="button" id="skip">Skip Walkout <kbd>Space</kbd></button>

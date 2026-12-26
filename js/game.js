@@ -7,6 +7,7 @@ import {TargetDiagnostics} from './target-diagnostics.js';
 import {installGloveArt} from './glove-art.js';
 import {DifficultyMenu} from './difficulty.js';
 import {Walkout} from './walkout.js';
+import {Multiplayer} from './multiplayer.js';
 
 const T=AFRAME.THREE;
 const $=id=>document.getElementById(id);
@@ -47,6 +48,7 @@ AFRAME.registerComponent('steel-fists',{
     this.walkout=new Walkout(scene.object3D,this.arena,this.feedback);
     this.input=new Input($('player-rig').object3D,$('view').object3D,()=>this.start());
     this.difficulty=new DifficultyMenu($('levels'));
+    this.online=new Multiplayer(this);
     $('equipment').addEventListener('model-loaded',event=>{
       installGloveArt(this.input.hands,event.detail.model);
     });
@@ -108,6 +110,7 @@ AFRAME.registerComponent('steel-fists',{
         });
         this.robot.load(event.detail.model);
         $('start').disabled=false;
+        $('multiplayer').disabled=false;
         $('start').textContent='Start fight';
         $('enter-vr').disabled=false;
       } catch (error) {
@@ -135,6 +138,7 @@ AFRAME.registerComponent('steel-fists',{
       const session=scene.renderer.xr.getSession();
       if (!session) return;
       this.input.setXR(session);
+      if (this.online.active) this.online.sessionChanged();
       if (diagnosticOption.checked && ['ready','done'].includes(this.mode)) {
         this.diagnostics=new TargetDiagnostics(scene.object3D,this.input,this.robot);
       }
@@ -148,6 +152,7 @@ AFRAME.registerComponent('steel-fists',{
         updateDebug();
       }
       this.input.setXR(null);
+      if (this.online.active) this.online.sessionChanged();
       if (this.mode==='walkout') this.skipWalkout();
       this.syncMenu();
     });
@@ -198,7 +203,7 @@ AFRAME.registerComponent('steel-fists',{
   },
 
   start() {
-    if (this.diagnostics || !this.robot.ready || !['ready','done'].includes(this.mode)) return;
+    if (this.online.opened || this.diagnostics || !this.robot.ready || !['ready','done'].includes(this.mode)) return;
     this.feedback.unlock();
     this.robot.level=this.difficulty.selected;
     this.round=1;
@@ -355,6 +360,10 @@ AFRAME.registerComponent('steel-fists',{
     if (!this.robot.ready || !this.el.renderer || delta<=0) return;
     const dt=Math.min(delta/1000,.065);
     this.arena.update(time*.001);
+    if (this.online.active) {
+      this.online.tick(dt);
+      return;
+    }
     if (this.diagnostics) {
       this.diagnostics.update(dt,this.el.renderer.xr);
       return;

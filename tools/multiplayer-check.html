@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Steel Fists · Local multiplayer checks</title>
+<link rel="icon" href="data:,">
+<style>
+body{background:#081224;color:#def4ff;font:16px system-ui;margin:3vw}
+iframe{width:47%;height:280px;border:1px solid #416284}
+pre{line-height:1.5;white-space:pre-wrap}
+</style>
+<h1>Private room checks</h1>
+<p>Run on localhost. Two local players use real PeerJS and WebRTC data channels. Signaling stays in this browser. No headset required.</p>
+<button id="run">Run checks</button>
+<pre id="results"></pre>
+<script type="module">
+const button=document.querySelector('#run');
+const out=document.querySelector('#results');
+const log=text=>{out.textContent+=text+'\n';};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const check=(pass,label)=>{if(!pass) throw Error(label);log('✓ '+label);};
+async function until(condition,timeout=10000) {
+  const end=performance.now()+timeout;
+  while(!condition()){
+    if(performance.now()>end) throw Error('Timed out waiting for '+condition);
+    await wait(35);
+  }
+}
+
+async function player() {
+  const frame=document.createElement('iframe');
+  frame.src='../index.html';
+  document.body.append(frame);
+  const w=frame.contentWindow;
+  const game=()=>w.document.querySelector('a-scene')?.components?.['steel-fists'];
+  await until(()=>game()?.robot.ready && game().input.hands[1].art && game().portrait,30000);
+  const g=game();
+  // Manually advance both windows to avoid background render throttling.
+  g.el.renderer.setAnimationLoop(null);
+  g.el.pause();
+  const script=(src,type)=>new Promise((resolve,reject)=>{
+    const tag=w.document.createElement('script');
+    tag.type=type;
+    tag.src=src;
+    tag.onload=resolve;
+    tag.onerror=reject;
+    w.document.head.append(tag);
+  });
+  await script('tools/test-signal.js','module');
+  await script('assets/peerjs.min.js','text/javascript');
+  w.Peer=class extends w.Peer {
+    constructor(id,options) {super(id,{...options,config:{iceServers:[]}});}
+  };
+  const at=id=>w.document.getElementById(id);
+  at('multiplayer').click();
+  return {g,match:g.online,room:g.online.room,at,
+    key(code,down){w.dispatchEvent(new w.KeyboardEvent(down?'keydown':'keyup',{code,cancelable:true}));},
+    punch(code='KeyJ'){this.key(code,true);this.key(code,false);}
+  };
+}
+
+button.onclick=async()=>{
+  if (!['127.0.0.1','localhost','[::1]'].includes(location.hostname)) return log('Use the local server.');
+  button.disabled=true;
+  let a,b,loop;
+  try {
+    log('Loading the arena twice…');
+    a=await player();b=await player();
+    loop=setInterval(()=>{
+      for(const {g} of [a,b]) g.tick(performance.now(),1000/60);
+    },1000/60);
+    a.at('net-create').click();
+    await until(()=>a.room.peer?.open);
+    b.at('net-code').value=a.room.code;
+    b.at('net-join').querySelector('button').click();
+    const connected=()=>a.match.canReady && b.match.canReady;
+    await until(connected);
+    check(a.room.link.peerConnection.connectionState==='connected','Two-player WebRTC connection and latency');
+    const phase=p=>[a,b].every(c=>c.match.state.phase===p);
+    const scores=()=>a.match.state.score;
+    const same=()=>scores().join()===b.match.state.score.join();
+    async function start(mode) {
+      if (mode) {
+        a.at('net-modes').querySelector('[data-mode="'+mode+'"]').click();
+        await until(()=>b.match.state.game===mode);
+      }
+      await until(connected);
+      a.at('net-ready').click();
+      await until(()=>b.match.state.ready===1);
+      b.at('net-ready').click();
+      await until(()=>phase('count'));
+      await until(()=>phase('play'));
+    }
+    await start('duel');
+    check(a.match.avatar.group.visible && b.match.avatar.group.visible,'Two avatars and synchronized countdown');
+    b.key('Space',true);
+    await wait(400);a.punch();await wait(500);
+    check(scores()[1]===100 && a.match.cue==='GUARDED','Intentional guard');
+    b.key('Space',false);
+    await wait(400);b.punch('KeyK');await wait(450);
+    check(scores()[0]===89 && same(),'Guest body shot');
+    for(let i=0;i<12&&!phase('done');i++){a.punch();await wait(420);}
+    check(phase('done') && same() && scores()[1]===0,'Host punches, knockout and shared result');
+    await start();
+    check(scores().join()==='100,100','Rematch with reset health');
+    b.at('net-abort').click();await until(()=>phase('lobby'));
+    await start('rush');
+    for(let i=0;i<5;i++){a.punch();b.punch('KeyK');await wait(450);}
+    check(scores().every(s=>s>0) && same(),'Target Rush scoring');
+    a.at('net-abort').click();await until(()=>phase('lobby'));
+    await start('signal');
+    // Desktop aim rises from its WAIT position when the signal opens.
+    await until(()=>a.match.target.head.y>1.3 && a.match.target.head.y<1.5);
+    a.punch();await wait(400);
+    check(scores()[0]>0 && same(),'Signal Strike scoring');
+    b.room.link.close();
+    await until(()=>!a.room.online);
+    await until(connected,22000);
+    check(phase('lobby') && !a.match.state.ready && !b.match.state.ready,'Reconnect and clear readiness');
+    b.match.leave();a.match.leave();
+    a.at('start').click();await wait(200);
+    check(a.g.mode==='walkout','Single-player walkout restored');
+    a.at('skip').click();await until(()=>a.g.mode==='fight');
+    check(a.g.robot.root.visible && a.g.round===1,'Solo fight restored');
+    log('PASS');
+  } catch(error) {
+    log('FAIL — '+error.message);
+  } finally {
+    clearInterval(loop);
+    for(const p of [a,b]) p?.match.leave();
+    log('Reload this page to repeat.');
+  }
+};
+</script>
+</html>

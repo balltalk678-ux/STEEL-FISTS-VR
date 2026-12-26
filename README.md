@@ -1,10 +1,52 @@
 # Steel Fists VR
 
-Steel Fists VR is an original one-on-one robot boxing game. It uses A-Frame, WebXR, JavaScript, Blender models, and synthesized Web Audio. All runtime assets are local.
+Steel Fists VR is an original one-on-one robot boxing game. It uses A-Frame, WebXR, JavaScript, Blender models, and synthesized Web Audio. The game ships all assets locally. Solo play needs no network service. Private multiplayer uses PeerJS and WebRTC.
+
+## Private multiplayer
+
+1. Open the same version of the game on both devices. For Quest 2 or Quest 3S, open the HTTPS site in the headset browser. Choose movement speed before joining.
+2. Select **Multiplayer** in the browser menu. One player chooses **Create room**. Once connected to signaling, select the eight-character code to copy it and share it privately. The other player enters it under **Join**. Codes expire when the host leaves.
+3. On a headset, select **Enter VR** from the room before readying up. Room creation and code entry use the browser UI outside immersive VR.
+4. The host chooses an event. Both players select **Ready up**. Changing events clears both ready flags. A shared countdown starts when both players are ready.
+
+| Event | Rules for one 45-second game |
+| --- | --- |
+| Boxing | Start with 100 health. Clean head hits take 14, body hits take 11. Block with raised gloves or move out of the way. Win by knockout or higher remaining health. |
+| Target Rush | Hit the lit pad with either glove. Each target is worth one point, once per 0.9-second window. |
+| Signal Strike | Wait for cyan GO. Each cue awards 3 points for the first 0.45 seconds and 1 for the next 0.45 seconds. |
+
+Both players see the same arcade pattern on separate boards at their own starting heights. The higher score wins. Equal scores draw. Multiplayer starts in the existing ring. Solo retains its walkout, three-round structure and difficulty choices.
+
+| Action | Desktop | Quest controllers |
+| --- | --- | --- |
+| Change event in lobby | Host selects an event | Host flicks right stick up or down |
+| Ready, cancel ready or request rematch | Select the button | A |
+| Move | Arrow keys | Left stick, right stick to snap-turn |
+| Box or hit pads | J / K for head / body or either key for the lit pad | Punch gently with either glove |
+| Defend | Space to guard, A / D to slip, S to duck | Raise gloves, slip or duck |
+| Return both players to lobby | Return to lobby | X |
+| Leave room | Leave or Escape | Y |
+
+Both players must opt in to a rematch. Each player stays on their own side of the ring. The arcade lanes constrain movement to keep the boards within reach. Trigger and grip do not control multiplayer.
+
+### Networking, privacy and limits
+
+- No accounts, directory, chat, microphone, analytics or game database. Share codes only with someone you trust. Anyone who knows a code can take the open seat. There is no identity check.
+- Creating or joining a room contacts [PeerJS signaling](https://peerjs.com/client/getting-started) and Google's STUN service. Network services process connection metadata and direct WebRTC can expose network addresses to the other player. The game sends the current head and glove transforms, play state, temporary identifiers and timing data. It does not record those streams or persist room codes.
+- GitHub Pages can serve the unchanged folder over HTTPS. Both browsers must support WebRTC data channels. There is no dedicated server or TURN relay. Restrictive networks can prevent direct connections, and the free public signaling service can be unavailable. A failed connection does not disable solo play.
+- A lost data channel cancels the event and clears readiness. Keep both pages open. The guest retries automatically and the host reserves the seat for 30 seconds with an in-memory credential. A refresh loses that credential. A voluntary exit frees the seat, and host exit closes the room. No host migration or restoration of a partially completed match. If either browser stops sending motion for four seconds during play, the host returns both players to the lobby.
+- The host owns the clock, countdown, pad sequence, hit tests, health and results. The guest estimates clock offset from ping replies. The host uses up to 140 ms of guest latency compensation for pad timing. Motion uses a reliable ordered data channel at up to about 26 snapshots per second. The receiver smooths the displayed avatar separately from collision tests. Lag or packet loss can still delay contact.
+- Incoming packets use bounded JSON arrays, a 768-character limit, type, role, range, reach, rotation, sequence and event checks, plus separate token buckets for total traffic and controls. Repeated violations close the channel. This is a casual game for trusted friends. A modified client can falsify poses and the host can modify outcomes.
+
+### Multiplayer checks
+
+Run the local server described below and open **http://127.0.0.1:8080/tools/multiplayer-check.html**. Select **Run checks**. This localhost-only page uses two embedded game clients, the bundled PeerJS library and real WebRTC data channels. A test-only BroadcastChannel fixture replaces the public signaling socket, and STUN is disabled for that run. It exercises lobby, guard, hits, results, rematch, arcade scores, reconnect and return to solo. The normal game never loads this fixture.
+
+For live signaling, open the regular game in two browser windows. Keep both windows active, create a room in one and use its code in the other. Physical headset tracking, headset frame rates and connectivity across different home networks still need device testing.
 
 ## Fight Night Walkout
 
-Every match and rematch starts backstage. Follow the lit chevrons through the press line. The Steel Dome doors open as you approach. Cross the runway and step onto the orange **Launch** pad for an automatic 2.4-second jump into the ring. The scene moves the player rig while you keep control of where you look in VR.
+Every solo match and rematch starts backstage. Follow the lit chevrons through the press line. The Steel Dome doors open as you approach. Cross the runway and step onto the orange **Launch** pad for an automatic 2.4-second jump into the ring. The scene moves the player rig while you keep control of where you look in VR.
 
 | During the walkout | Meta Quest 3S | Desktop |
 | --- | --- | --- |
@@ -57,9 +99,13 @@ The bundled Windows server is for desktop play over localhost. The Quest needs t
 
 ## Blender source
 
+The multiplayer avatar shares the existing model geometry and uses separate materials.
+
 Open `assets/flux-09.blend` in Blender 4.5 to edit the robot. `tools/build_robot.py` recreates the source and exports `assets/flux-09.glb` when run in background Blender. The game poses the named rigid shell groups dynamically for attacks and reactions. Keep those names when re-exporting an edited model.
 
 The player gloves use `assets/gloves.blend` and `assets/gloves.glb`. Run `tools/build_gloves.py` in background Blender to regenerate both files. The art attaches to the existing tracked glove pivots.
 
-The included A-Frame distribution is licensed under MIT. See `assets/AFRAME-LICENSE.txt`. The local Anton and Oxanium fonts use the SIL Open Font License. See `assets/Anton-OFL.txt` and `assets/Oxanium-OFL.txt`.
+## Licenses
+
+The bundled PeerJS 1.5.5 client is MIT licensed. See `assets/PeerJS-LICENSE.txt`. The included A-Frame distribution is licensed under MIT. See `assets/AFRAME-LICENSE.txt`. The local Anton and Oxanium fonts use the SIL Open Font License. See `assets/Anton-OFL.txt` and `assets/Oxanium-OFL.txt`.
 

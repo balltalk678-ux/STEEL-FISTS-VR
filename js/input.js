@@ -17,6 +17,7 @@ export class Input {
     this.sources=[null,null];
     this.keys=new Set();
     this.head=V(0,1.67,0);
+    this.viewerRotation=new T.Quaternion();
     this.lean=V();
     this.xr=false;
     this.roomReady=false;
@@ -52,6 +53,7 @@ export class Input {
     });
     window.addEventListener('keydown',event=>{
       if (event.altKey || event.ctrlKey || event.metaKey || this.xr) return;
+      if (event.target instanceof HTMLInputElement && event.target.type==='text') return;
       const code=event.code;
       if (!['KeyJ','KeyK','KeyA','KeyD','KeyS','Space','Enter'].includes(code)) return;
       if (event.target instanceof HTMLButtonElement && ['Space','Enter'].includes(code)) return;
@@ -112,7 +114,8 @@ export class Input {
         if (source.handedness==='right') this.sources[1]=source;
       }
       if (viewer) {
-        this.locomotion.update(dt,viewer.transform,this.sources[0],this.sources[1],robot.root.position,route);
+        this.locomotion.update(dt,viewer.transform,this.sources[0],this.sources[1],route?null:robot.root.position,route);
+        this.viewerRotation.copy(viewer.transform.orientation).premultiply(this.rig.quaternion);
         this.rig.localToWorld(this.head.copy(viewer.transform.position));
       } else {
         this.locomotion.velocity.set(0,0,0);
@@ -146,7 +149,8 @@ export class Input {
         hand.active=true;
         const guard=this.keys.has('Space');
         hand.origin.set(this.head.x+side*(guard?.20:.26),this.head.y-(guard?.16:.35),guard?-.31:-.35);
-        if (route) {
+        if (route?.online) hand.origin.z+=this.head.z;
+        if (route && !route.online) {
           // Keep the foreground gloves at the bottom of the desktop shot
           // as the camera looks down over the ring. XR always uses gripSpace.
           hand.origin.set(side*.32,-.425,-.43).applyQuaternion(this.camera.quaternion).add(this.camera.position);
