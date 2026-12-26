@@ -89,3 +89,10 @@
   #net-room{max-height:62vh;overflow:auto}
   #net-cue{top:41%}
 }
+
+/* Keep room controls above the decorative browser HUD. */
+#net-room{z-index:4}
+#net-dialog{z-index:4}
+#hud.menu-open header{flex-wrap:wrap;gap:8px}
+#hud.menu-open #multiplayer{position:relative;z-index:3;flex-shrink:0}
+#net-enter-vr{color:var(--ice);border-color:var(--ice)}

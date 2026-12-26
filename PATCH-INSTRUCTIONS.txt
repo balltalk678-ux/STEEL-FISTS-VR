@@ -1,0 +1,4 @@
+Steel Fists VR — VR menu patch
+Back up the existing project. Extract this archive and merge its contents into the existing project root (the folder containing index.html). Accept replacement of existing files. Do not delete the existing js folder or assets. This archive contains changed files only.
+In VR, use the right thumbstick to highlight Single Player or Multiplayer and the trigger to select. In multiplayer, choose Create Room or Join Room. For joining, use right stick left/right to select a character and up/down to change it. Trigger submits; B goes back. Share room codes only with trusted players. A browser lobby also has an explicit Enter VR button.
+JavaScript syntax and isolated menu navigation tested. No physical headset or end-to-end network test performed here. Existing game assets and network protocol are unchanged.

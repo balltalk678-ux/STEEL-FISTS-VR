@@ -126,6 +126,7 @@ export class Multiplayer {
       this.avatar.hide();
       this.boards?.hide();
       g.feedback.lastHud={};
+      g.vrMenu?.reset();
       g.feedback.panel.visible=false;
       g.robot.root.visible=g.robot.shadow.visible=true;
       g.input.clear();

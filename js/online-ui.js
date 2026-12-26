@@ -27,6 +27,7 @@ export class OnlineUI {
     this.buttons=[...$('modes').children];
     for (const b of this.buttons) b.onclick=()=>match.choose(b.dataset.mode);
     $('ready').onclick=()=>match.ready();
+    $('enter-vr').onclick=()=>document.getElementById('enter-vr').click();
     $('return').onclick=$('abort').onclick=()=>match.returnToLobby();
     $('copy').onclick=async()=>{
       if (!match.room.code) return;

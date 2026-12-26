@@ -167,7 +167,7 @@ function menu(c,result,selected,wins,shine) {
   c.fillText(result?'Press trigger for a rematch':'Press trigger to start',480,230);
   c.font='600 23px Oxanium, sans-serif';
   c.fillStyle='#ccdaed';
-  c.fillText('Raise gloves to block',480,260);
+  c.fillText('B: main menu',480,260);
 }
 
 export class Feedback {
@@ -329,6 +329,7 @@ export class Feedback {
     const cue=(state.walkout.countdown && /^[123]$/.test(message)) || (round===1 && message==='FIGHT');
     // Eight texture updates for a selection sweep, none during a fight.
     const picking=xr && (mode==='ready' || mode==='done');
+    const navigation=picking && state.vrMenu?.visible ? state.vrMenu.key : ''; 
     if (!picking || this.reduceMotion.matches) this.selectionTime=0;
     else if (hud.selected!==selected) this.selectionTime=.35;
     else this.selectionTime=Math.max(0,this.selectionTime-dt);
@@ -337,10 +338,10 @@ export class Feedback {
         hud.playerWins===wins[0] && hud.robotWins===wins[1] &&
         hud.round===round && hud.seconds===seconds && hud.message===message &&
         hud.mode===mode && hud.xr===xr && hud.selected===selected && hud.shine===shine &&
-        hud.phase===phase && hud.step===step) return;
+        hud.phase===phase && hud.step===step && hud.navigation===navigation) return;
     this.lastHud={
       player:health[0], robot:health[1], playerWins:wins[0], robotWins:wins[1],
-      round, seconds, message, mode, xr, selected, shine, phase, step
+      round, seconds, message, mode, xr, selected, shine, phase, step, navigation
     };
     const label=$('feedback');
     label.toggleAttribute('data-cue',cue);
@@ -375,7 +376,9 @@ export class Feedback {
     $('feedback').textContent=message;
     if (!xr) return;
     c.clearRect(0,0,this.canvas.width,this.canvas.height);
-    if (picking) {
+    if (navigation) {
+      state.vrMenu.draw(this);
+    } else if (picking) {
       menu(c,mode==='done' ? message : '',selected,wins,shine);
     } else {
       scoreboard(c,health,wins,round,clock);
